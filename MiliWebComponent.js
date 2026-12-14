@@ -2,19 +2,19 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { MiliRig } from './MiliCharacter.js';
-import { MiliAnimator } from './MiliAnimator.js';
+import { ANIMATION_STATES, MiliAnimator, resolveStateId } from './MiliAnimator.js';
 import { bakeMiliAnimationClips } from './bakeClips.js';
 
 /**
  * Drop-in <mili-mascot> Web Component for milimgames.com.
  *
  * Example:
- *   <mili-mascot state="heroBat" transparent track-cursor></mili-mascot>
- *   <script type="module" src="./src/mili/MiliWebComponent.js"></script>
+ *   <mili-mascot state="idle" transparent track-cursor></mili-mascot>
+ *   <script type="module" src="/MiliWebComponent.js"></script>
  */
 export class MiliMascotElement extends HTMLElement {
   static get observedAttributes() {
-    return ['state', 'transparent', 'track-cursor', 'bat', 'headwear', 'tzitzis'];
+    return ['state', 'transparent', 'track-cursor', 'bat', 'headwear', 'tzitzis', 'suspenders', 'expression'];
   }
 
   constructor() {
@@ -132,20 +132,24 @@ export class MiliMascotElement extends HTMLElement {
     window.addEventListener('pointermove', this._onPointerMove, { passive: true });
 
     this.canvas.addEventListener('click', () => {
-      this.animator.triggerPoke();
-      this.dispatchEvent(new CustomEvent('mili-poke', { bubbles: true }));
+      this.poke();
     });
   }
 
   _applyAttributes() {
-    const state = this.getAttribute('state') || 'heroBat';
-    this.animator.setState(state);
+    const rawState = this.getAttribute('state') || 'heroBat';
+    const resolved = resolveStateId(rawState);
+    this.animator.setState(resolved);
     this.animator.followCursor = this.getAttribute('track-cursor') !== 'false';
     this.animator.showBat = this.getAttribute('bat') !== 'false';
     const headwear = this.getAttribute('headwear') || 'cap';
     this.rig.setHeadwear(headwear);
     const hasTzitzis = this.hasAttribute('tzitzis') && this.getAttribute('tzitzis') !== 'false';
     this.rig.setTzitzis(hasTzitzis);
+    const hasSuspenders = this.getAttribute('suspenders') !== 'false';
+    this.rig.setSuspenders(hasSuspenders);
+    const expr = this.getAttribute('expression') || null;
+    this.animator.setExpressionOverride(expr);
   }
 
   _resize() {
@@ -165,24 +169,87 @@ export class MiliMascotElement extends HTMLElement {
 
   /** Public game API */
   play(state) {
-    this.setAttribute('state', state);
+    const resolved = resolveStateId(state);
+    this.setAttribute('state', resolved);
+    if (this.animator) {
+      this.animator.setState(resolved);
+      this.dispatchEvent(new CustomEvent('mili-state-change', { detail: { state: resolved }, bubbles: true }));
+    }
+  }
+
+  setState(state) {
+    this.play(state);
+  }
+
+  trigger(state) {
+    this.play(state);
+  }
+
+  getState() {
+    return this.animator?.state || resolveStateId(this.getAttribute('state'));
+  }
+
+  getAvailableStates() {
+    return ANIMATION_STATES.map((s) => s.id);
+  }
+
+  poke() {
+    if (!this.animator) return;
+    this.animator.triggerPoke();
+    this.dispatchEvent(new CustomEvent('mili-poke', { bubbles: true }));
+  }
+
+  snapSuspenders(amount = 0.95) {
+    this.animator?.snapSuspenders(amount);
+  }
+
+  setExpression(exprOrNull) {
+    if (exprOrNull) {
+      this.setAttribute('expression', exprOrNull);
+    } else {
+      this.removeAttribute('expression');
+    }
+    this.animator?.setExpressionOverride(exprOrNull || null);
+  }
+
+  setPointer(nx, ny) {
+    this.animator?.setPointer(nx, ny);
+  }
+
+  setSuspenders(enabled) {
+    if (enabled) {
+      this.setAttribute('suspenders', 'true');
+    } else {
+      this.setAttribute('suspenders', 'false');
+    }
+    this.rig?.setSuspenders(enabled);
   }
 
   react(event) {
+    if (event === 'poke') {
+      this.poke();
+      return;
+    }
     const map = {
       win: 'win',
       streak: 'win',
+      celebrate: 'celebrate',
+      happy: 'celebrate',
       homerun: 'swing',
       wrong: 'oops',
       miss: 'oops',
       hello: 'wave',
+      wave: 'wave',
       think: 'skeptical',
+      talk: 'talk',
+      speak: 'talk',
       laugh: 'laugh',
       idle: 'idle',
       run: 'run',
       jump: 'jump',
+      bounce: 'jump',
     };
-    this.play(map[event] || 'idle');
+    this.play(map[event] || event || 'idle');
   }
 
   exportGLB(filename = 'mili-game-character.glb') {

@@ -23,6 +23,17 @@
 
         <canvas id="mili-canvas"></canvas>
 
+        <div id="demo-trigger-bar" class="demo-trigger-bar" aria-label="Quick Motion & Suspender Triggers">
+          <button class="demo-btn" data-trigger="idle">Idle</button>
+          <button class="demo-btn" data-trigger="wave">Wave</button>
+          <button class="demo-btn" data-trigger="jump">Jump</button>
+          <button class="demo-btn" data-trigger="celebrate">Celebrate</button>
+          <button class="demo-btn" data-trigger="talk">Talk</button>
+          <span class="demo-divider"></span>
+          <button id="btn-snap-suspenders" class="demo-btn demo-accent" type="button">Snap Suspenders</button>
+          <button id="btn-poke-mili" class="demo-btn demo-accent" type="button">Poke</button>
+        </div>
+
         <div class="camera-bar">
           <button class="cam-btn active" data-cam="hero">3/4 Hero</button>
           <button class="cam-btn" data-cam="front">Front</button>
@@ -51,13 +62,17 @@
         </div>
 
         <div>
-          <h2 class="section-label">Headwear & Tzitzis</h2>
+          <h2 class="section-label">Headwear, Suspenders & Tzitzis</h2>
           <div id="headwear-row" class="chip-row" style="margin-bottom: 10px;">
             <button class="chip-btn active" data-headwear="cap">Baseball Cap</button>
             <button class="chip-btn" data-headwear="yarmulka">Blue Yarmulka</button>
             <button class="chip-btn" data-headwear="none">No Hat</button>
           </div>
           <div class="toggle-list">
+            <label class="toggle-item">
+              <span>Show 3D Suspenders</span>
+              <input id="toggle-suspenders" type="checkbox" checked />
+            </label>
             <label class="toggle-item">
               <span>Show 3D Tzitzis</span>
               <input id="toggle-tzitzis" type="checkbox" />
@@ -89,7 +104,7 @@
 
         <div class="action-stack">
           <button id="btn-export-glb" class="primary-btn">
-            ⬇ Export Animated .GLB (All 10 Clips)
+            ⬇ Export Animated .GLB (All 12 Clips)
           </button>
           <button id="btn-copy-embed" class="secondary-btn">
             &lt;/&gt; Copy &lt;mili-mascot&gt; Embed Code

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DampedHarmonicSpring } from './suspenders.js';
 
 function damp(current, target, lambda, dt) {
   return THREE.MathUtils.damp(current, target, lambda, dt);
@@ -8,18 +9,44 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+/**
+ * Volume-preserving squash-and-stretch helper:
+ * scale.y is inversely coupled to scale.x and scale.z (sx * sy * sz === 1).
+ */
+export function volumePreservingScale(sy) {
+  const safeY = clamp(sy, 0.72, 1.38);
+  const xz = 1 / Math.sqrt(safeY);
+  return [xz, safeY, xz];
+}
+
 export const ANIMATION_STATES = [
   { id: 'heroBat', label: 'Hero Bat', loopDuration: 3.2, description: 'Confident bat lean & thumbs up' },
   { id: 'idle', label: 'Cool Idle', loopDuration: 3.0, description: 'Natural breathing & swagger bounce' },
+  { id: 'wave', label: 'Wave Hi', loopDuration: 2.0, description: 'Friendly open-hand wave' },
+  { id: 'jump', label: 'Jump / Bounce', loopDuration: 1.25, description: 'Crouch, launch, hang-time & squash landing' },
+  { id: 'celebrate', label: 'Celebrate', loopDuration: 1.5, description: 'Joyful victory dance & fist pumps' },
+  { id: 'talk', label: 'Talk / Quip', loopDuration: 2.2, description: 'Animated mouth speech & hand gestures' },
   { id: 'run', label: 'Game Run', loopDuration: 0.72, description: 'Full athletic game sprint cycle' },
-  { id: 'jump', label: 'Jump', loopDuration: 1.25, description: 'Anticipation, airtime & squash landing' },
   { id: 'win', label: 'Hyped Win', loopDuration: 1.5, description: 'Celebration hops & fist pumps' },
   { id: 'swing', label: 'Bat Swing', loopDuration: 1.6, description: 'Wind-up & home-run follow-through' },
-  { id: 'wave', label: 'Wave Hi', loopDuration: 2.0, description: 'Friendly open-hand wave' },
   { id: 'laugh', label: 'Laugh', loopDuration: 1.6, description: 'Crescent eyes & belly chuckle' },
   { id: 'skeptical', label: 'Bruh / Think', loopDuration: 2.8, description: 'Half-lidded eyebrow raise smirk' },
   { id: 'oops', label: 'Oops / Miss', loopDuration: 1.4, description: 'Funny flinch & shrug reaction' },
 ];
+
+const STATE_ALIASES = {
+  bounce: 'jump',
+  happy: 'celebrate',
+  speak: 'talk',
+  hello: 'wave',
+};
+
+export function resolveStateId(state) {
+  if (!state) return 'heroBat';
+  const normalized = STATE_ALIASES[state] || state;
+  const exists = ANIMATION_STATES.some((s) => s.id === normalized);
+  return exists ? normalized : 'idle';
+}
 
 /**
  * Creates a clean neutral pose structure so pose blending and GLB baking share identical math.
@@ -79,8 +106,7 @@ export function evaluateStatePose(state, t, options = {}) {
     p.pelvisPos = [sway * 0.035, 0.84 + bounce * 0.024, 0];
     p.pelvisRot = [0, sway * 0.06, -sway * 0.03];
     p.torsoRot = [0.03 + breath * 0.025, -sway * 0.04, sway * 0.035];
-    const sq = 1 + bounce * 0.022;
-    p.torsoScale = [1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)];
+    p.torsoScale = volumePreservingScale(1 + bounce * 0.022);
 
     p.legL = { hip: [-0.08 - bounce * 0.06, 0.10, -0.06], kneeX: 0.14 + bounce * 0.10, ankle: [-0.06 - bounce * 0.04, 0, 0.05] };
     p.legR = { hip: [-0.08 - bounce * 0.06, -0.10, 0.06], kneeX: 0.14 + bounce * 0.10, ankle: [-0.06 - bounce * 0.04, 0, -0.05] };
@@ -117,7 +143,7 @@ export function evaluateStatePose(state, t, options = {}) {
     p.pelvisPos = [-0.05, 0.81 + breath * 0.014, 0];
     p.pelvisRot = [0.02, -0.08, 0.05];
     p.torsoRot = [0.04 + breath * 0.015, 0.06, 0.07 + micro * 0.012];
-    p.torsoScale = [1.01, 0.99 + breath * 0.014, 1.0];
+    p.torsoScale = volumePreservingScale(0.99 + breath * 0.015);
 
     // Right leg planted solidly
     p.legR = { hip: [-0.04, -0.14, 0.10], kneeX: 0.08, ankle: [-0.04, 0, -0.08] };
@@ -171,7 +197,7 @@ export function evaluateStatePose(state, t, options = {}) {
     p.pelvisPos = [0, 0.76 + hop * 0.15, 0];
     p.pelvisRot = [0.12, stride * 0.16, stride * 0.05];
     p.torsoRot = [0.22, -stride * 0.14, -stride * 0.05];
-    p.torsoScale = [1 - hop * 0.03, 1 + hop * 0.04, 1 - hop * 0.03];
+    p.torsoScale = volumePreservingScale(1 + hop * 0.05);
     p.capOffsetRot = [-0.08 + hop * 0.08, 0, 0];
 
     p.legL = {
@@ -212,36 +238,54 @@ export function evaluateStatePose(state, t, options = {}) {
     let py = 0.84;
     let crouch = 0;
     let air = 0;
-    let sx = 1;
     let sy = 1;
+    let pitch = 0;
 
     if (u < 0.22) {
-      // Anticipation crouch
+      // Phase 1: Anticipation crouch (volume-preserving squash)
       const k = Math.sin((u / 0.22) * Math.PI * 0.5);
       crouch = k;
-      py = 0.84 - k * 0.19;
-      sy = 1 - k * 0.12;
-      sx = 1 + k * 0.08;
-    } else if (u < 0.72) {
-      // Airborne parabolic arc
-      const a = (u - 0.22) / 0.50;
-      air = Math.sin(a * Math.PI);
-      py = 0.84 + air * 0.88;
-      sy = 1 + (1 - Math.abs(a - 0.5) * 2) * 0.06;
-      sx = 1 / Math.sqrt(sy);
+      py = 0.84 - k * 0.21;
+      sy = 1 - k * 0.17;
+      pitch = k * 0.20;
+    } else if (u < 0.36) {
+      // Phase 2: Explosive launch upward (vertical stretch)
+      const k = (u - 0.22) / 0.14;
+      const arc = (u - 0.22) / 0.52;
+      air = Math.sin(arc * Math.PI);
+      py = 0.84 + air * 0.94;
+      const launchStretch = Math.sin(k * Math.PI * 0.85);
+      sy = 1 + launchStretch * 0.16;
+      pitch = -0.14 * launchStretch;
+    } else if (u < 0.60) {
+      // Phase 3: Apex hang-time (graceful float near peak)
+      const arc = (u - 0.22) / 0.52;
+      air = Math.sin(arc * Math.PI);
+      py = 0.84 + air * 0.94;
+      const apexRelax = Math.cos(((u - 0.48) / 0.12) * Math.PI * 0.5);
+      sy = 1 + Math.max(0, apexRelax) * 0.035;
+      pitch = -0.06 * air;
+    } else if (u < 0.74) {
+      // Phase 3b: Descent stretch into ground contact
+      const arc = (u - 0.22) / 0.52;
+      air = Math.sin(arc * Math.PI);
+      const d = (u - 0.60) / 0.14;
+      py = 0.84 + air * 0.94;
+      sy = 1 + Math.sin(d * Math.PI * 0.8) * 0.11;
+      pitch = 0.08 * d;
     } else {
-      // Cushioned squash landing
-      const l = 1 - (u - 0.72) / 0.28;
-      const sq = Math.sin(l * Math.PI);
-      crouch = sq * 0.85;
-      py = 0.84 - sq * 0.16;
-      sy = 1 - sq * 0.13;
-      sx = 1 + sq * 0.09;
+      // Phase 4: Cushioned landing impact squash & elastic rebound
+      const l = (u - 0.74) / 0.26;
+      const impact = Math.sin(Math.min(1, l * 1.35) * Math.PI) * Math.exp(-l * 1.4);
+      crouch = impact * 0.95;
+      py = 0.84 - impact * 0.20;
+      sy = 1 - impact * 0.18;
+      pitch = impact * 0.18;
     }
 
     p.pelvisPos = [0, py, 0];
-    p.torsoScale = [sx, sy, sx];
-    p.torsoRot = [crouch * 0.18 - air * 0.12, 0, 0];
+    p.torsoScale = volumePreservingScale(sy);
+    p.torsoRot = [pitch, 0, 0];
     p.capOffsetY = air * 0.04;
     p.capOffsetRot = [-air * 0.16 + crouch * 0.08, 0, 0];
 
@@ -287,7 +331,7 @@ export function evaluateStatePose(state, t, options = {}) {
     p.pelvisPos = [alt * 0.06, 0.80 + hop * 0.26, 0];
     p.pelvisRot = [0, alt * 0.16, alt * 0.06];
     p.torsoRot = [-0.08 - hop * 0.08, -alt * 0.1, alt * 0.06];
-    p.torsoScale = [1 - hop * 0.03, 1 + hop * 0.05, 1 - hop * 0.03];
+    p.torsoScale = volumePreservingScale(1 + hop * 0.06);
     p.capOffsetY = hop * 0.035;
     p.capOffsetRot = [-hop * 0.14, 0, alt * 0.08];
 
@@ -380,10 +424,99 @@ export function evaluateStatePose(state, t, options = {}) {
       otherCurl: 1.45,
     };
 
-    p.batMode = 'handR';
+    if (showBat) {
+      p.batMode = 'handR';
+    }
     p.morphs = [0.4, 0.6, u > 0.36 && u < 0.7 ? 0.5 : 0, 0, 0];
     p.browRotZ = [0.16, -0.16];
     p.teethScaleY = 0.9;
+  } else if (state === 'celebrate') {
+    const w = (Math.PI * 2) / 0.75;
+    const bounce = Math.abs(Math.sin(w * t));
+    const sway = Math.sin(w * 0.5 * t);
+
+    p.pelvisPos = [sway * 0.07, 0.81 + bounce * 0.22, 0];
+    p.pelvisRot = [0, sway * 0.20, sway * 0.08];
+    p.torsoRot = [-0.09 - bounce * 0.07, -sway * 0.12, sway * 0.08];
+    p.torsoScale = volumePreservingScale(1 + (bounce - 0.35) * 0.11);
+    p.capOffsetY = bounce * 0.032;
+    p.capOffsetRot = [-bounce * 0.12, 0, sway * 0.09];
+
+    p.legL = {
+      hip: [-0.14 - Math.max(0, sway) * 0.36, 0.14, -0.10],
+      kneeX: 0.24 + Math.max(0, sway) * 0.55,
+      ankle: [-0.10 + Math.max(0, sway) * 0.18, 0, 0],
+    };
+    p.legR = {
+      hip: [-0.14 - Math.max(0, -sway) * 0.36, -0.14, 0.10],
+      kneeX: 0.24 + Math.max(0, -sway) * 0.55,
+      ankle: [-0.10 + Math.max(0, -sway) * 0.18, 0, 0],
+    };
+
+    p.armL = {
+      shoulder: [-1.42 + Math.sin(w * t) * 0.24, 0.22, -0.78 - bounce * 0.18],
+      elbow: [-0.72 + Math.cos(w * t) * 0.25, 0, 0.18],
+      hand: [0, 0.25, -0.12],
+      thumbZ: 0.45,
+      indexCurl: 1.45,
+      otherCurl: 1.55,
+    };
+    p.armR = {
+      shoulder: [-1.42 - Math.sin(w * t) * 0.24, -0.22, 0.78 + bounce * 0.18],
+      elbow: [-0.72 - Math.cos(w * t) * 0.25, 0, -0.18],
+      hand: [0, -0.25, 0.12],
+      thumbZ: -0.45,
+      indexCurl: 1.45,
+      otherCurl: 1.55,
+    };
+
+    p.morphs = [0.85, 0, 0.85, 0, 0];
+    p.browPosY = [0.052, 0.052];
+    p.browRotZ = [-0.10, 0.10];
+    p.upperLidL = -0.84;
+    p.upperLidR = -0.84;
+    p.lowerLidL = 0.46;
+    p.lowerLidR = 0.46;
+    p.teethScaleY = 1.02;
+    p.tongueScale = 0.92;
+  } else if (state === 'talk') {
+    const w = (Math.PI * 2) / 2.2;
+    const gesture = Math.sin(w * t);
+    const nod = Math.sin(w * 2 * t);
+    const syllableA = Math.max(0, Math.sin(t * 14.5));
+    const syllableB = Math.max(0, Math.cos(t * 9.2));
+    const mouthOpen = clamp(syllableA * 0.65 + syllableB * 0.35, 0, 1);
+
+    p.pelvisPos = [gesture * 0.028, 0.84 + Math.abs(nod) * 0.015, 0];
+    p.pelvisRot = [0, gesture * 0.08, -gesture * 0.025];
+    p.torsoRot = [0.04 + nod * 0.045, gesture * 0.06, gesture * 0.04];
+    p.torsoScale = volumePreservingScale(1 + nod * 0.018);
+
+    p.legL = { hip: [-0.08, 0.10, -0.06], kneeX: 0.14, ankle: [-0.06, 0, 0.05] };
+    p.legR = { hip: [-0.08, -0.10, 0.06], kneeX: 0.14, ankle: [-0.06, 0, -0.05] };
+
+    p.armL = {
+      shoulder: [-0.26 + gesture * 0.14, 0.12, -0.34],
+      elbow: [-0.88 - gesture * 0.18, -0.15, 0.18],
+      hand: [-0.22, 0.32, 0.08],
+      thumbZ: 0.45,
+      indexCurl: 0.25,
+      otherCurl: 0.35,
+    };
+    p.armR = {
+      shoulder: [-0.34 - gesture * 0.16, -0.15, 0.38],
+      elbow: [-0.94 + gesture * 0.18, 0.2, -0.22],
+      hand: [-0.25, -0.38, -0.1],
+      thumbZ: -0.45,
+      indexCurl: 0.22,
+      otherCurl: 0.30,
+    };
+
+    p.morphs = [0.55 - mouthOpen * 0.25, 0.15, mouthOpen * 0.72, syllableB * 0.32, 0];
+    p.browPosY = [0.025 + syllableA * 0.024, 0.022 + syllableB * 0.02];
+    p.browRotZ = [-0.06, 0.06];
+    p.teethScaleY = 0.65 + mouthOpen * 0.35;
+    p.tongueScale = 0.35 + mouthOpen * 0.65;
   } else if (state === 'wave') {
     const w = (Math.PI * 2) / 2.0;
     const waveOsc = Math.sin(w * 2 * t);
@@ -425,7 +558,7 @@ export function evaluateStatePose(state, t, options = {}) {
 
     p.pelvisPos = [0, 0.82 + Math.abs(chuckle) * 0.035, 0];
     p.torsoRot = [-0.16 + chuckle * 0.045, 0, chuckle * 0.03];
-    p.torsoScale = [1 + chuckle * 0.025, 1 - chuckle * 0.025, 1 + chuckle * 0.025];
+    p.torsoScale = volumePreservingScale(1 - chuckle * 0.035);
     p.capOffsetRot = [-0.08 + chuckle * 0.04, 0, 0];
 
     p.legL = { hip: [-0.14, 0.14, -0.08], kneeX: 0.26, ankle: [-0.12, 0, 0.06] };
@@ -503,7 +636,7 @@ export function evaluateStatePose(state, t, options = {}) {
 
     p.pelvisPos = [0, 0.79, 0];
     p.torsoRot = [0.14, shake * 0.18, -0.06];
-    p.torsoScale = [1.04, 0.94, 1.04];
+    p.torsoScale = volumePreservingScale(0.93);
 
     p.legL = { hip: [-0.16, 0.18, -0.10], kneeX: 0.32, ankle: [-0.14, 0, 0.06] };
     p.legR = { hip: [-0.16, -0.18, 0.10], kneeX: 0.32, ankle: [-0.14, 0, -0.06] };
@@ -654,15 +787,23 @@ export class MiliAnimator {
     // Interactive poke squash impulse
     this.pokeImpulse = 0;
 
-    // Secondary spring state for cap & tzitzis follow-through
+    // Secondary spring state for cap, squash-stretch, suspenders & tzitzis follow-through
     this.capSpringVel = 0;
     this.capSpringY = 0;
-    this.prevTorsoY = 0.78;
+    this.prevTorsoY = 0.84;
+    this.prevVelY = 0;
     this.prevPelvisX = 0;
     this.tzitzisSwayX = 0;
     this.tzitzisSwayZ = 0;
     this.tzitzisVelX = 0;
     this.tzitzisVelZ = 0;
+
+    // Damped harmonic spring solver (stiffness, damping, mass) for squash & suspenders
+    this.squashSpring = new DampedHarmonicSpring({ stiffness: 220, damping: 14, mass: 1.0, initial: 0 });
+    this.suspenderSpringL = new DampedHarmonicSpring({ stiffness: 185, damping: 11.5, mass: 1.0, initial: 0.04 });
+    this.suspenderSpringR = new DampedHarmonicSpring({ stiffness: 185, damping: 11.5, mass: 1.0, initial: 0.04 });
+    this.suspenderBounceSpring = new DampedHarmonicSpring({ stiffness: 205, damping: 10.5, mass: 0.95, initial: 0 });
+    this.suspenderSwaySpring = new DampedHarmonicSpring({ stiffness: 135, damping: 9.5, mass: 1.15, initial: 0 });
 
     // Current interpolated pose
     this.currentPose = evaluateStatePose(this.state, 0, { showBat: this.showBat });
@@ -672,9 +813,13 @@ export class MiliAnimator {
   }
 
   setState(nextState) {
-    if (this.state === nextState) return;
-    this.state = nextState;
+    const resolved = resolveStateId(nextState);
+    if (this.state === resolved) return;
+    this.state = resolved;
     this.stateTime = 0;
+    // Subtle spring energy kick on state crossfade
+    this.squashSpring.impulse(0.32);
+    this.suspenderBounceSpring.impulse(-0.65);
   }
 
   setPointer(nx, ny) {
@@ -684,6 +829,15 @@ export class MiliAnimator {
   triggerPoke() {
     this.pokeImpulse = 1.0;
     this.blinkProgress = 0.01;
+    this.squashSpring.impulse(-1.45);
+    this.snapSuspenders(0.95);
+  }
+
+  snapSuspenders(amount = 0.9) {
+    const impulse = clamp(amount, 0.1, 1.8) * 5.2;
+    this.suspenderSpringL.impulse(impulse);
+    this.suspenderSpringR.impulse(impulse);
+    this.suspenderBounceSpring.impulse(-impulse * 0.45);
   }
 
   setExpressionOverride(presetOrNull) {
@@ -691,12 +845,21 @@ export class MiliAnimator {
   }
 
   update(rawDt) {
-    const dt = Math.min(rawDt, 0.05);
+    const dt = Math.min(Math.max(rawDt, 0), 0.05);
     this.time += dt;
     this.stateTime += dt;
 
     // 1. Evaluate target pose for current state
     const target = evaluateStatePose(this.state, this.stateTime, { showBat: this.showBat });
+
+    // 1b. Continuous layered idle breathing across all states
+    const breathWave = Math.sin(this.time * 2.15);
+    const breathWeight = this.state === 'run' || this.state === 'jump' ? 0.35 : 1.0;
+    const breathScaleY = target.torsoScale[1] + breathWave * 0.012 * breathWeight;
+    target.torsoScale = volumePreservingScale(breathScaleY);
+    target.torsoRot[0] += breathWave * 0.014 * breathWeight;
+    target.armL.shoulder[2] -= breathWave * 0.015 * breathWeight;
+    target.armR.shoulder[2] += breathWave * 0.015 * breathWeight;
 
     // 2. Smooth pointer & saccade eye tracking
     if (this.followCursor) {
@@ -718,14 +881,15 @@ export class MiliAnimator {
     this.saccadeCurrent.x = damp(this.saccadeCurrent.x, this.saccadeTarget.x, 18, dt);
     this.saccadeCurrent.y = damp(this.saccadeCurrent.y, this.saccadeTarget.y, 18, dt);
 
-    // Blend cursor look into eyes & subtle torso head-turn
+    // Blend cursor look into eyes & subtle head/body tilt toward pointer coordinates
     const lookYaw = this.smoothPointer.x * 0.24 + this.saccadeCurrent.x;
     const lookPitch = this.smoothPointer.y * 0.16 + this.saccadeCurrent.y;
     target.eyeGaze[0] += lookYaw;
     target.eyeGaze[1] += lookPitch;
     if (this.followCursor) {
-      target.torsoRot[1] += this.smoothPointer.x * 0.16;
-      target.torsoRot[0] -= this.smoothPointer.y * 0.09;
+      target.torsoRot[1] += this.smoothPointer.x * 0.17;
+      target.torsoRot[0] -= this.smoothPointer.y * 0.10;
+      target.torsoRot[2] -= this.smoothPointer.x * 0.055;
     }
 
     // 3. Natural randomized blinking (with occasional double-blinks)
@@ -793,14 +957,15 @@ export class MiliAnimator {
       }
     }
 
-    // 5. Interactive poke squash bounce
+    // 5. Interactive poke squash bounce + spring-coupled volume preservation
+    const springSq = this.squashSpring.step(dt, 0);
     if (this.pokeImpulse > 0.001) {
       this.pokeImpulse = damp(this.pokeImpulse, 0, 10, dt);
-      const sq = Math.sin(this.pokeImpulse * Math.PI * 3) * this.pokeImpulse * 0.14;
-      target.torsoScale[0] += sq;
-      target.torsoScale[1] -= sq * 1.1;
-      target.torsoScale[2] += sq;
-      target.capOffsetY += Math.max(0, -sq) * 0.45;
+      const sq = Math.sin(this.pokeImpulse * Math.PI * 3) * this.pokeImpulse * 0.12;
+      target.torsoScale = volumePreservingScale(target.torsoScale[1] - sq + springSq);
+      target.capOffsetY += Math.max(0, sq) * 0.45;
+    } else if (Math.abs(springSq) > 0.0005) {
+      target.torsoScale = volumePreservingScale(target.torsoScale[1] + springSq);
     }
 
     // 6. Smoothly damp currentPose -> targetPose across every channel
@@ -853,16 +1018,41 @@ export class MiliAnimator {
     dampArr(c.batPos, target.batPos, sp);
     dampArr(c.batRot, target.batRot, sp);
 
-    // 7. Secondary spring physics on cap & tzitzis based on motion
+    // 7. Secondary spring physics on cap, suspenders & tzitzis based on motion
     const curY = c.pelvisPos[1];
     const curX = c.pelvisPos[0];
-    const velY = (curY - this.prevTorsoY) / Math.max(dt, 0.001);
-    const velX = (curX - this.prevPelvisX) / Math.max(dt, 0.001);
+    const safeDt = Math.max(dt, 0.004);
+    const velY = (curY - this.prevTorsoY) / safeDt;
+    const accelY = clamp((velY - this.prevVelY) / safeDt, -25, 25);
+    const velX = (curX - this.prevPelvisX) / safeDt;
     this.prevTorsoY = curY;
+    this.prevVelY = velY;
     this.prevPelvisX = curX;
+
     const springForce = -120 * this.capSpringY - 12 * this.capSpringVel - velY * 0.25;
     this.capSpringVel += springForce * dt;
     this.capSpringY = clamp(this.capSpringY + this.capSpringVel * dt, -0.04, 0.07);
+
+    // Damped harmonic spring solver for stretchy suspenders
+    const squashCompression = Math.max(0, 1 - c.torsoScale[1]);
+    const stretchTension = Math.max(0, c.torsoScale[1] - 1);
+    const baseBow =
+      0.035 +
+      breathWave * 0.022 +
+      squashCompression * 1.65 -
+      stretchTension * 0.45 +
+      clamp(-velY * 0.06 - accelY * 0.008, -0.08, 0.36) +
+      Math.max(0, c.torsoRot[0]) * 0.28;
+    const leanSplit = c.torsoRot[2] * 0.32;
+    const targetBowL = clamp(baseBow - leanSplit, -0.04, 0.72);
+    const targetBowR = clamp(baseBow + leanSplit, -0.04, 0.72);
+    const targetBounceY = clamp(-velY * 0.14 - accelY * 0.012, -0.45, 0.45);
+    const suspTargetSwayX = clamp(-velX * 0.28 - c.torsoRot[2] * 0.65, -0.55, 0.55);
+
+    const suspL = this.suspenderSpringL.step(dt, targetBowL);
+    const suspR = this.suspenderSpringR.step(dt, targetBowR);
+    const suspBounceY = this.suspenderBounceSpring.step(dt, targetBounceY);
+    const suspSwayX = this.suspenderSwaySpring.step(dt, suspTargetSwayX);
 
     // Tzitzis pendulum sway driven by stride, jumps & torso tilt
     const strideDrive = this.state === 'run' ? Math.sin(this.stateTime * ((Math.PI * 2) / 0.72)) * 0.35 : 0;
@@ -875,10 +1065,14 @@ export class MiliAnimator {
     this.tzitzisSwayX = clamp(this.tzitzisSwayX + this.tzitzisVelX * dt, -0.5, 0.5);
     this.tzitzisSwayZ = clamp(this.tzitzisSwayZ + this.tzitzisVelZ * dt, -0.5, 0.5);
 
-    // Apply pose + cap spring + tzitzis sway to rig
+    // Apply pose + cap spring + stretchy suspenders + tzitzis sway to rig
     applyPoseToRig(this.rig, c);
     this.rig.capPivot.position.y += this.capSpringY;
     this.rig.capPivot.rotation.x -= this.capSpringY * 1.4;
+
+    if (this.rig.suspenders && this.rig.suspendersEnabled) {
+      this.rig.suspenders.update(suspL, suspR, suspBounceY, suspSwayX);
+    }
 
     if (this.rig.tzitzisPivots) {
       const breeze = Math.sin(this.time * 2.1) * 0.025;

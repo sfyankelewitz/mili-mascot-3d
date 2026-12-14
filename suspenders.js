@@ -2,11 +2,61 @@ import * as THREE from 'three';
 
 const RING_VERTS = 8;
 const SEGMENTS = 28;
+const STRAP_U_COORDS = [0.1, 0.9, 1.0, 1.0, 0.9, 0.1, 0.0, 0.0];
+
+// Pre-allocated math helpers for zero GC in the render loop
+const _upVec = new THREE.Vector3();
+const _normal = new THREE.Vector3();
+const _binormal = new THREE.Vector3();
+const _tangent = new THREE.Vector3();
+const _pt = new THREE.Vector3();
+const _sliderOut = new THREE.Vector3();
+const _sliderRight = new THREE.Vector3();
+const _sliderNormal = new THREE.Vector3();
+const _negTan = new THREE.Vector3();
+const _basis = new THREE.Matrix4();
+
+/**
+ * Damped harmonic spring solver (Hooke's law + viscous damping + mass)
+ * with substepping and dt clamping (max 0.05s) for frame-rate-independent stability.
+ */
+export class DampedHarmonicSpring {
+  constructor({ stiffness = 180, damping = 13, mass = 1.0, initial = 0 } = {}) {
+    this.stiffness = stiffness;
+    this.damping = damping;
+    this.mass = Math.max(0.05, mass);
+    this.value = initial;
+    this.velocity = 0;
+    this.target = initial;
+  }
+
+  impulse(deltaVelocity) {
+    this.velocity += deltaVelocity / this.mass;
+  }
+
+  step(rawDt, target = this.target) {
+    const dt = Math.min(Math.max(rawDt, 0), 0.05);
+    this.target = target;
+    if (dt === 0) return this.value;
+
+    const substeps = 2;
+    const h = dt / substeps;
+    for (let i = 0; i < substeps; i++) {
+      const displacement = this.value - this.target;
+      const springForce = -this.stiffness * displacement;
+      const dampingForce = -this.damping * this.velocity;
+      const accel = (springForce + dampingForce) / this.mass;
+      this.velocity += accel * h;
+      this.value += this.velocity * h;
+    }
+    return this.value;
+  }
+}
 
 /**
  * Generates an 8-point rounded-rectangle cross-section profile (width W, thickness T).
  */
-function buildStrapProfile(halfW = 0.046, halfT = 0.013) {
+function buildStrapProfile(halfW = 0.044, halfT = 0.013) {
   const bevel = halfT * 0.65;
   return [
     [-halfW + bevel, halfT],
@@ -21,14 +71,17 @@ function buildStrapProfile(halfW = 0.046, halfT = 0.013) {
 }
 
 /**
- * Creates a metallic gold suspender adjuster buckle + waist clip assembly.
+ * Creates metallic gold suspender hardware:
+ * - Sliding adjustment buckle frame
+ * - Waistband alligator clip
+ * - Shoulder D-ring / rivet anchor
  */
 function createGoldHardware(goldMat) {
   // 1. Sliding adjustment buckle frame
   const slider = new THREE.Group();
   slider.name = 'GoldAdjustSlider';
 
-  const frameOuterW = 0.112;
+  const frameOuterW = 0.11;
   const frameOuterH = 0.072;
   const barThick = 0.014;
   const depth = 0.036;
@@ -56,19 +109,32 @@ function createGoldHardware(goldMat) {
   const clip = new THREE.Group();
   clip.name = 'GoldWaistClip';
 
-  const clipBody = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.075, 0.042), goldMat);
+  const clipBody = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.072, 0.042), goldMat);
   clipBody.castShadow = true;
-  const clipLoop = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.01, 8, 18), goldMat);
-  clipLoop.position.y = 0.042;
+  const clipLatch = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.024, 0.048), goldMat);
+  clipLatch.position.y = -0.01;
+  const clipLoop = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.01, 8, 18), goldMat);
+  clipLoop.position.y = 0.04;
   clipLoop.scale.set(1.25, 0.7, 0.7);
-  clip.add(clipBody, clipLoop);
+  clip.add(clipBody, clipLatch, clipLoop);
 
-  return { slider, clip };
+  // 3. Shoulder anchor loop/stud
+  const shoulderAnchor = new THREE.Group();
+  shoulderAnchor.name = 'GoldShoulderAnchor';
+  const studPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.018, 16), goldMat);
+  studPlate.rotation.x = Math.PI * 0.5;
+  studPlate.castShadow = true;
+  const studRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.008, 8, 16), goldMat);
+  studRing.position.z = 0.012;
+  shoulderAnchor.add(studPlate, studRing);
+
+  return { slider, clip, shoulderAnchor };
 }
 
 /**
  * Dynamic stretchy 3D suspender strap system for both sides (Left & Right).
- * Separates naturally off Mili's cream body and deforms elastically when pulled by thumbs!
+ * Anchored from shoulder attachment points to front & back waistband clips via
+ * CatmullRomCurve3 control points and metallic buckle meshes.
  */
 export class SuspenderSystem {
   constructor({ bodyRx, bodyRy, bodyRz, strapMat, goldMat }) {
@@ -79,7 +145,7 @@ export class SuspenderSystem {
     this.group = new THREE.Group();
     this.group.name = 'SuspendersGroup';
 
-    this.profile = buildStrapProfile(0.045, 0.013);
+    this.profile = buildStrapProfile(0.043, 0.013);
     this.sides = {};
 
     [-1, 1].forEach((sign) => {
@@ -98,7 +164,7 @@ export class SuspenderSystem {
         const v = i / SEGMENTS;
         for (let j = 0; j < RING_VERTS; j++) {
           const idx = i * RING_VERTS + j;
-          uvs[idx * 2] = j / RING_VERTS;
+          uvs[idx * 2] = STRAP_U_COORDS[j];
           uvs[idx * 2 + 1] = v;
         }
       }
@@ -125,20 +191,35 @@ export class SuspenderSystem {
       frontMesh.receiveShadow = true;
       sideGroup.add(frontMesh);
 
-      // Back strap curving cleanly down the rear dome to the back waistband clip
+      // Back strap curving cleanly over the shoulder and down the rear dome to the back waistband clip
       const backMesh = this._buildBackStrap(sign, strapMat);
       sideGroup.add(backMesh);
 
-      // Gold adjustment buckle + front waist clip + back waist clip
+      // Gold adjustment buckle, front waist clip, back waist clip, and shoulder anchor
       const hw = createGoldHardware(goldMat);
-      hw.clip.position.set(sign * 0.45, -0.71, 0.25);
-      hw.clip.rotation.set(-0.35, sign * 0.42, -sign * 0.25);
+      hw.clip.position.set(sign * 0.38, -0.71, 0.24);
+      hw.clip.rotation.set(-0.35, sign * 0.36, -sign * 0.22);
       sideGroup.add(hw.slider, hw.clip);
 
+      const shoulderPos = this._projectSurf(sign * 0.43, 0.49, 0.028, 1);
+      hw.shoulderAnchor.position.copy(shoulderPos);
+      hw.shoulderAnchor.lookAt(shoulderPos.x * 1.4, shoulderPos.y * 1.35, shoulderPos.z * 2.2);
+      sideGroup.add(hw.shoulderAnchor);
+
       const backClip = createGoldHardware(goldMat).clip;
-      backClip.position.set(sign * 0.36, -0.70, -0.34);
-      backClip.rotation.set(0.35, -sign * 0.35, -sign * 0.2);
+      backClip.position.set(sign * 0.34, -0.70, -0.32);
+      backClip.rotation.set(0.35, -sign * 0.32, -sign * 0.18);
       sideGroup.add(backClip);
+
+      // Pre-allocate CatmullRomCurve3 control points so update() allocates zero objects
+      const controlPoints = [
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+      ];
+      const curve = new THREE.CatmullRomCurve3(controlPoints, false, 'catmullrom', 0.45);
 
       this.sides[sideKey] = {
         sign,
@@ -146,9 +227,10 @@ export class SuspenderSystem {
         frontMesh,
         slider: hw.slider,
         clip: hw.clip,
-        // Current world-local pull offsets (x, y, z)
-        pull: new THREE.Vector3(0, 0, 0),
-        thumbTargetLocal: new THREE.Vector3(sign * 0.53, 0.05, 0.56),
+        shoulderAnchor: hw.shoulderAnchor,
+        controlPoints,
+        curve,
+        thumbTargetLocal: new THREE.Vector3(sign * 0.43, 0.02, 0.56),
       };
     });
 
@@ -156,27 +238,28 @@ export class SuspenderSystem {
     this.update(0, 0, 0, 0);
   }
 
-  _projectSurf(x, y, clearance = 0.035, zSign = 1) {
+  _projectSurf(x, y, clearance = 0.035, zSign = 1, out = new THREE.Vector3()) {
     const nx = x / this.bodyRx;
     const ny = y / this.bodyRy;
     const inside = Math.max(0.03, 1 - nx * nx - ny * ny);
     const z = zSign * (this.bodyRz * Math.sqrt(inside) + clearance);
-    return new THREE.Vector3(x, y, z);
+    return out.set(x, y, z);
   }
 
   _buildBackStrap(sign, strapMat) {
-    // Curves from shoulder peak over back down to back waist clip
+    // Curves from front shoulder anchor over top shoulder crest and down the back to back waist clip
     const backPts = [
-      this._projectSurf(sign * 0.48, 0.63, 0.025, 1),
-      this._projectSurf(sign * 0.46, 0.67, 0.035, -1),
-      this._projectSurf(sign * 0.44, 0.35, 0.032, -1),
-      this._projectSurf(sign * 0.40, -0.05, 0.032, -1),
-      this._projectSurf(sign * 0.37, -0.45, 0.030, -1),
-      new THREE.Vector3(sign * 0.36, -0.70, -0.34),
+      this._projectSurf(sign * 0.43, 0.51, 0.024, 1),
+      this._projectSurf(sign * 0.44, 0.63, 0.032, 0.25),
+      this._projectSurf(sign * 0.43, 0.61, 0.034, -1),
+      this._projectSurf(sign * 0.41, 0.32, 0.032, -1),
+      this._projectSurf(sign * 0.38, -0.08, 0.032, -1),
+      this._projectSurf(sign * 0.35, -0.45, 0.030, -1),
+      new THREE.Vector3(sign * 0.34, -0.70, -0.32),
     ];
     const curve = new THREE.CatmullRomCurve3(backPts);
-    const tube = new THREE.TubeGeometry(curve, 28, 0.030, 8, false);
-    tube.scale(1.15, 1, 0.55);
+    const tube = new THREE.TubeGeometry(curve, 28, 0.028, 8, false);
+    tube.scale(1.18, 1, 0.52);
     const mesh = new THREE.Mesh(tube, strapMat);
     mesh.name = `SuspenderStrapBack${sign === -1 ? 'L' : 'R'}`;
     mesh.castShadow = true;
@@ -186,71 +269,68 @@ export class SuspenderSystem {
 
   /**
    * Updates both elastic front straps.
-   * pullL / pullR in [0, 1.3] control how far forward & outward the suspenders stretch.
-   * slackBounce adds subtle natural drape/bounce lag during walking/jumping.
+   * pullL / pullR: outward bow & elastic stretch magnitude (can be negative slightly when taut, positive when bowing/pulled).
+   * bounceY: vertical secondary follow-through sag/lift.
+   * swayX: lateral inertia sway.
    */
-  update(pullL = 0, pullR = 0, slackBounce = 0, swayX = 0) {
-    this._updateSide('L', pullL, slackBounce, swayX);
-    this._updateSide('R', pullR, slackBounce, swayX);
+  update(pullL = 0, pullR = 0, bounceY = 0, swayX = 0) {
+    this._updateSide('L', pullL, bounceY, swayX);
+    this._updateSide('R', pullR, bounceY, swayX);
   }
 
-  _updateSide(sideKey, pullAmt, slackBounce, swayX) {
+  _updateSide(sideKey, pullAmt, bounceY, swayX) {
     const side = this.sides[sideKey];
     const s = side.sign;
+    const [p0, p1, p2, p3, p4] = side.controlPoints;
 
-    // Anchor points: shoulder crest -> upper chest -> thumb grab middle -> lower chest -> waist clip
-    const p0 = this._projectSurf(s * 0.48, 0.63, 0.026, 1);
-    const p1 = this._projectSurf(s * 0.53, 0.34, 0.044 + pullAmt * 0.06, 1);
+    // Anchor points: shoulder attachment -> upper chest -> mid bow -> lower chest/buckle -> waist clip
+    this._projectSurf(s * 0.43, 0.51, 0.028, 1, p0);
+    this._projectSurf(s * 0.435, 0.28, 0.042 + Math.max(0, pullAmt) * 0.055, 1, p1);
+    p1.x += swayX * 0.015;
+    p1.y += bounceY * 0.02;
 
-    // Middle grab point: naturally separated from body (+0.058 clearance) and stretches outward!
-    const pullZ = pullAmt * 0.34 + Math.max(0, slackBounce) * 0.04;
-    const pullX = s * (pullAmt * 0.14) + swayX * 0.035;
-    const p2 = this._projectSurf(s * 0.53, 0.02, 0.058, 1);
-    p2.x += pullX;
-    p2.z += pullZ;
-    p2.y -= pullAmt * 0.04;
+    // Middle elastic bow point: clears eye/mouth/Mem cleanly between ±0.34 and ±0.52
+    const bowZ = Math.max(-0.02, pullAmt * 0.28 + Math.max(0, bounceY) * 0.04);
+    const bowX = s * (pullAmt * 0.075) + swayX * 0.05;
+    this._projectSurf(s * 0.43, 0.0, 0.056, 1, p2);
+    p2.x += bowX;
+    p2.z += bowZ;
+    p2.y += bounceY * 0.05 - Math.max(0, pullAmt) * 0.025;
 
-    // Lower chest & gold adjuster region
-    const p3 = this._projectSurf(s * 0.50, -0.34, 0.048 + pullAmt * 0.12, 1);
-    p3.x += pullX * 0.45;
+    // Lower chest & gold adjuster buckle region
+    this._projectSurf(s * 0.41, -0.34, 0.046 + Math.max(0, pullAmt) * 0.09, 1, p3);
+    p3.x += bowX * 0.45;
+    p3.y += bounceY * 0.025;
 
-    const p4 = new THREE.Vector3(s * 0.45, -0.71, 0.25);
+    p4.set(s * 0.38, -0.71, 0.24);
 
-    // Save thumb hook target right behind the stretched strap!
-    side.thumbTargetLocal.copy(p2).add(new THREE.Vector3(0, 0, -0.022));
+    // Save thumb hook target right behind the stretched strap
+    side.thumbTargetLocal.copy(p2);
+    side.thumbTargetLocal.z -= 0.022;
 
-    const curve = new THREE.CatmullRomCurve3([p0, p1, p2, p3, p4], false, 'catmullrom', 0.45);
-
+    const curve = side.curve;
     const posAttr = side.geom.attributes.position;
     const arr = posAttr.array;
 
-    const upVec = new THREE.Vector3();
-    const normal = new THREE.Vector3();
-    const binormal = new THREE.Vector3();
-    const tangent = new THREE.Vector3();
-    const pt = new THREE.Vector3();
-
-    // Strap narrows very slightly under high elastic tension (realistic Poisson effect!)
-    const widthScale = 1 - Math.min(0.18, pullAmt * 0.12);
+    // Strap narrows slightly under elastic tension (Poisson effect)
+    const tension = Math.abs(pullAmt) + Math.abs(bounceY) * 0.25;
+    const widthScale = Math.max(0.78, 1 - Math.min(0.20, tension * 0.14));
 
     for (let i = 0; i <= SEGMENTS; i++) {
       const t = i / SEGMENTS;
-      curve.getPoint(t, pt);
-      curve.getTangent(t, tangent).normalize();
+      curve.getPoint(t, _pt);
+      curve.getTangent(t, _tangent).normalize();
 
-      // Outward direction roughly radial from body center
-      normal.set(pt.x * 0.65, pt.y * 0.25, pt.z).normalize();
-      // Lateral width axis perpendicular to tangent and outward normal
-      binormal.crossVectors(normal, tangent).normalize();
-      // Re-orthogonalize outward normal
-      upVec.crossVectors(tangent, binormal).normalize();
+      _normal.set(_pt.x * 0.65, _pt.y * 0.25, _pt.z).normalize();
+      _binormal.crossVectors(_normal, _tangent).normalize();
+      _upVec.crossVectors(_tangent, _binormal).normalize();
 
       for (let j = 0; j < RING_VERTS; j++) {
         const [px, py] = this.profile[j];
         const idx = (i * RING_VERTS + j) * 3;
-        arr[idx] = pt.x + binormal.x * px * widthScale + upVec.x * py;
-        arr[idx + 1] = pt.y + binormal.y * px * widthScale + upVec.y * py;
-        arr[idx + 2] = pt.z + binormal.z * px * widthScale + upVec.z * py;
+        arr[idx] = _pt.x + _binormal.x * px * widthScale + _upVec.x * py;
+        arr[idx + 1] = _pt.y + _binormal.y * px * widthScale + _upVec.y * py;
+        arr[idx + 2] = _pt.z + _binormal.z * px * widthScale + _upVec.z * py;
       }
     }
 
@@ -259,19 +339,15 @@ export class SuspenderSystem {
 
     // Position and orient Gold Adjuster Slider cleanly on the lower-chest portion of the strap
     const sliderT = 0.72;
-    const sliderPt = curve.getPoint(sliderT);
-    const sliderTan = curve.getTangent(sliderT).normalize();
-    const sliderOut = new THREE.Vector3(sliderPt.x * 0.65, sliderPt.y * 0.25, sliderPt.z).normalize();
-    const sliderRight = new THREE.Vector3().crossVectors(sliderOut, sliderTan).normalize();
-    const sliderNormal = new THREE.Vector3().crossVectors(sliderTan, sliderRight).normalize();
+    curve.getPoint(sliderT, _pt);
+    curve.getTangent(sliderT, _tangent).normalize();
+    _sliderOut.set(_pt.x * 0.65, _pt.y * 0.25, _pt.z).normalize();
+    _sliderRight.crossVectors(_sliderOut, _tangent).normalize();
+    _sliderNormal.crossVectors(_tangent, _sliderRight).normalize();
+    _negTan.copy(_tangent).negate();
 
-    // Build basis matrix: X = strap width (sliderRight), Y = strap down (-sliderTan), Z = outward (sliderNormal)
-    const basis = new THREE.Matrix4().makeBasis(
-      sliderRight,
-      sliderTan.clone().negate(),
-      sliderNormal
-    );
-    side.slider.position.copy(sliderPt);
-    side.slider.quaternion.setFromRotationMatrix(basis);
+    _basis.makeBasis(_sliderRight, _negTan, _sliderNormal);
+    side.slider.position.copy(_pt);
+    side.slider.quaternion.setFromRotationMatrix(_basis);
   }
 }

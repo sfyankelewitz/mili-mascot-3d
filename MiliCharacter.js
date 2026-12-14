@@ -5,9 +5,11 @@ import {
   createBatWoodTexture,
   createIrisTexture,
   createLeatherTextures,
+  createSuspenderTexture,
   createTwillTextures,
   createYarmulkaTexture,
 } from './textures.js';
+import { SuspenderSystem } from './suspenders.js';
 
 const BODY_RX = 0.88;
 const BODY_RY = 0.88;
@@ -910,6 +912,7 @@ export class MiliRig {
     const irisTex = createIrisTexture(512);
     const woodTex = createBatWoodTexture();
     const yarmulkaTex = createYarmulkaTexture(512);
+    const suspenderTex = createSuspenderTexture();
 
     this.materials = {
       leather: new THREE.MeshStandardMaterial({
@@ -1005,6 +1008,18 @@ export class MiliRig {
         roughness: 0.78,
         metalness: 0.0,
       }),
+      goldHardware: new THREE.MeshStandardMaterial({
+        color: 0xf7c331,
+        roughness: 0.22,
+        metalness: 0.88,
+      }),
+      suspenderStrap: new THREE.MeshStandardMaterial({
+        map: suspenderTex.map,
+        bumpMap: suspenderTex.bumpMap,
+        bumpScale: 0.008,
+        roughness: 0.52,
+        metalness: 0.05,
+      }),
     };
 
     // Pelvis / Center of mass pivot
@@ -1093,7 +1108,18 @@ export class MiliRig {
     this.yarmulka = createYarmulka(this.materials.yarmulka, this.materials.navyDark);
     this.torso.add(this.yarmulka);
 
-    // 6b. Optional 3D Tzitzis hanging from the 4 corners beneath the torso rim
+    // 6b. Stretchy 3D Suspenders with metallic gold hardware
+    this.suspenders = new SuspenderSystem({
+      bodyRx: BODY_RX,
+      bodyRy: BODY_RY,
+      bodyRz: BODY_RZ,
+      strapMat: this.materials.suspenderStrap,
+      goldMat: this.materials.goldHardware,
+    });
+    this.torso.add(this.suspenders.group);
+    this.suspendersEnabled = true;
+
+    // 6c. Optional 3D Tzitzis hanging from the 4 corners beneath the torso rim
     const tzitzis = createTzitzis(this.materials.tzitzisCord, this.materials.tzitzisKnot);
     this.tzitzisGroup = tzitzis.group;
     this.tzitzisPivots = tzitzis.pivots;
@@ -1156,6 +1182,11 @@ export class MiliRig {
   setTzitzis(enabled) {
     this.tzitzisEnabled = Boolean(enabled);
     this.tzitzisGroup.visible = this.tzitzisEnabled;
+  }
+
+  setSuspenders(enabled) {
+    this.suspendersEnabled = Boolean(enabled);
+    this.suspenders.group.visible = this.suspendersEnabled;
   }
 
   _buildBaseballSeams() {

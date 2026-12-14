@@ -3,8 +3,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { MiliRig } from './MiliCharacter.js';
-import { ANIMATION_STATES, MiliAnimator } from './MiliAnimator.js';
+import { ANIMATION_STATES, MiliAnimator, resolveStateId } from './MiliAnimator.js';
 import { bakeMiliAnimationClips } from './bakeClips.js';
+import './MiliWebComponent.js';
 
 const canvas = document.getElementById('mili-canvas');
 const renderer = new THREE.WebGLRenderer({
@@ -163,6 +164,17 @@ canvas.addEventListener('pointerup', (e) => {
   }
 });
 
+function setActiveAnimationState(nextState) {
+  const resolved = resolveStateId(nextState);
+  animator.setState(resolved);
+  document.querySelectorAll('.state-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.state === resolved);
+  });
+  document.querySelectorAll('#demo-trigger-bar .demo-btn[data-trigger]').forEach((b) => {
+    b.classList.toggle('active', resolveStateId(b.dataset.trigger) === resolved);
+  });
+}
+
 // Populate Animation Buttons
 const animGrid = document.getElementById('anim-grid');
 ANIMATION_STATES.forEach((st) => {
@@ -171,10 +183,38 @@ ANIMATION_STATES.forEach((st) => {
   btn.dataset.state = st.id;
   btn.innerHTML = `<strong>${st.label}</strong><span>${st.description}</span>`;
   btn.addEventListener('click', () => {
-    animator.setState(st.id);
-    document.querySelectorAll('.state-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    setActiveAnimationState(st.id);
   });
   animGrid.appendChild(btn);
+});
+
+// Quick Demo Trigger Bar (Idle / Wave / Jump / Celebrate / Talk / Snap Suspenders / Poke)
+document.querySelectorAll('#demo-trigger-bar .demo-btn[data-trigger]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const st = btn.dataset.trigger;
+    setActiveAnimationState(st);
+    if (st === 'talk') {
+      showQuip('Hey! Let’s play מילים! 💬');
+    } else if (st === 'celebrate') {
+      showQuip('BOOM! Victory dance! 🏆');
+    }
+  });
+});
+
+document.getElementById('btn-snap-suspenders')?.addEventListener('click', () => {
+  if (!rig.suspendersEnabled) {
+    rig.setSuspenders(true);
+    const susToggle = document.getElementById('toggle-suspenders');
+    if (susToggle) susToggle.checked = true;
+  }
+  animator.snapSuspenders(1.05);
+  showQuip('*SNAP!* Elastic suspenders! 🎯');
+});
+
+document.getElementById('btn-poke-mili')?.addEventListener('click', () => {
+  animator.triggerPoke();
+  const quip = QUIPS[Math.floor(Math.random() * QUIPS.length)];
+  showQuip(quip);
 });
 
 // Expression Override Chips
@@ -217,25 +257,32 @@ document.querySelectorAll('#headwear-row .chip-btn').forEach((btn) => {
   });
 });
 
+document.getElementById('toggle-suspenders')?.addEventListener('change', (e) => {
+  rig.setSuspenders(e.target.checked);
+});
+
 document.getElementById('toggle-tzitzis').addEventListener('change', (e) => {
   rig.setTzitzis(e.target.checked);
 });
 
-// Optional URL preset params (e.g. ?headwear=yarmulka&tzitzis=1&state=idle)
+// Optional URL preset params (e.g. ?headwear=yarmulka&tzitzis=1&suspenders=1&state=idle)
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('headwear')) {
   const hw = urlParams.get('headwear');
   rig.setHeadwear(hw);
   document.querySelectorAll('#headwear-row .chip-btn').forEach((b) => b.classList.toggle('active', b.dataset.headwear === hw));
 }
+if (urlParams.get('suspenders') === '0') {
+  rig.setSuspenders(false);
+  const susToggle = document.getElementById('toggle-suspenders');
+  if (susToggle) susToggle.checked = false;
+}
 if (urlParams.get('tzitzis') === '1') {
   rig.setTzitzis(true);
   document.getElementById('toggle-tzitzis').checked = true;
 }
 if (urlParams.get('state')) {
-  const st = urlParams.get('state');
-  animator.setState(st);
-  document.querySelectorAll('.state-btn').forEach((b) => b.classList.toggle('active', b.dataset.state === st));
+  setActiveAnimationState(urlParams.get('state'));
 }
 
 // Toggles
@@ -261,9 +308,11 @@ document.getElementById('toggle-transparent').addEventListener('change', (e) => 
 
 // Export Animated .GLB
 const exportBtn = document.getElementById('btn-export-glb');
+const exportLabel = `⬇ Export Animated .GLB (All ${ANIMATION_STATES.length} Clips)`;
+exportBtn.textContent = exportLabel;
 exportBtn.addEventListener('click', () => {
   exportBtn.disabled = true;
-  exportBtn.textContent = 'Baking 10 Animations...';
+  exportBtn.textContent = `Baking ${ANIMATION_STATES.length} Animations...`;
 
   setTimeout(() => {
     const prevState = animator.state;
@@ -284,13 +333,13 @@ exportBtn.addEventListener('click', () => {
         rig.bat.scale.setScalar(1);
         animator.setState(prevState);
         exportBtn.disabled = false;
-        exportBtn.textContent = '⬇ Export Animated .GLB (All 10 Clips)';
+        exportBtn.textContent = exportLabel;
         showQuip('Exported mili-game-character.glb! 🎉');
       },
       (err) => {
         console.error(err);
         exportBtn.disabled = false;
-        exportBtn.textContent = '⬇ Export Animated .GLB (All 10 Clips)';
+        exportBtn.textContent = exportLabel;
       },
       { binary: true, animations: clips }
     );
@@ -302,13 +351,15 @@ const copyBtn = document.getElementById('btn-copy-embed');
 copyBtn.addEventListener('click', async () => {
   const hw = rig.headwearMode !== 'cap' ? ` headwear="${rig.headwearMode}"` : '';
   const tz = rig.tzitzisEnabled ? ' tzitzis' : '';
+  const sus = !rig.suspendersEnabled ? ' suspenders="false"' : '';
   const snippet = `<!-- Drop Mili 3D anywhere on milimgames.com -->
-<script type="module" src="/mili/MiliWebComponent.js"></script>
-<mili-mascot id="mili" state="${animator.state}"${hw}${tz} transparent track-cursor style="width:320px;height:380px;"></mili-mascot>
+<script type="module" src="/MiliWebComponent.js"></script>
+<mili-mascot id="mili" state="${animator.state}"${hw}${tz}${sus} transparent track-cursor style="width:320px;height:380px;"></mili-mascot>
 <script>
   const mili = document.getElementById('mili');
-  // Trigger game reactions: 'win' | 'homerun' | 'wrong' | 'hello' | 'think' | 'run' | 'jump'
-  // mili.react('win');
+  // Trigger game reactions: 'win' | 'celebrate' | 'talk' | 'homerun' | 'wrong' | 'hello' | 'think' | 'run' | 'jump'
+  // mili.react('celebrate');
+  // mili.snapSuspenders(1.0);
 </script>`;
   try {
     await navigator.clipboard.writeText(snippet);
@@ -338,3 +389,11 @@ function animate() {
   renderer.render(scene, camera);
 }
 animate();
+
+window.miliStudio = {
+  rig,
+  animator,
+  setState: setActiveAnimationState,
+  snapSuspenders: (amount = 1.0) => animator.snapSuspenders(amount),
+  poke: () => animator.triggerPoke(),
+};

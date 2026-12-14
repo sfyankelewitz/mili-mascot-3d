@@ -318,3 +318,53 @@ export function createYarmulkaTexture(size = 512) {
   tex.anisotropy = 8;
   return tex;
 }
+
+/**
+ * Generates woven elastic navy suspender strap color + bump textures with subtle golden edge piping.
+ */
+export function createSuspenderTexture() {
+  const w = 128;
+  const h = 256;
+  const { canvas: colCanvas, ctx: colCtx } = makeCanvas(w, h);
+  const { canvas: bumpCanvas, ctx: bumpCtx } = makeCanvas(w, h);
+
+  // Rich navy elastic base
+  colCtx.fillStyle = '#142d61';
+  colCtx.fillRect(0, 0, w, h);
+
+  bumpCtx.fillStyle = '#7c7c7c';
+  bumpCtx.fillRect(0, 0, w, h);
+
+  // Woven horizontal elastic ribs
+  for (let y = 0; y < h; y += 4) {
+    colCtx.fillStyle = y % 8 === 0 ? 'rgba(30, 62, 126, 0.34)' : 'rgba(7, 16, 38, 0.32)';
+    colCtx.fillRect(0, y, w, 2);
+
+    bumpCtx.fillStyle = y % 8 === 0 ? '#a4a4a4' : '#5c5c5c';
+    bumpCtx.fillRect(0, y, w, 2);
+  }
+
+  // Subtle vertical weave threads
+  for (let x = 0; x < w; x += 6) {
+    colCtx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+    colCtx.fillRect(x, 0, 2, h);
+  }
+
+  // Subtle golden-yellow double pinstripe accent near edges
+  colCtx.fillStyle = '#f5bf14';
+  colCtx.fillRect(10, 0, 5, h);
+  colCtx.fillRect(w - 15, 0, 5, h);
+
+  const map = new THREE.CanvasTexture(colCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1, 3);
+  map.anisotropy = 8;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(1, 3);
+
+  return { map, bumpMap };
+}
+
