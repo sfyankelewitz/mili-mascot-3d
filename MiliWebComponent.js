@@ -1,0 +1,213 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { MiliRig } from './MiliCharacter.js';
+import { MiliAnimator } from './MiliAnimator.js';
+import { bakeMiliAnimationClips } from './bakeClips.js';
+
+/**
+ * Drop-in <mili-mascot> Web Component for milimgames.com.
+ *
+ * Example:
+ *   <mili-mascot state="heroBat" transparent track-cursor></mili-mascot>
+ *   <script type="module" src="./src/mili/MiliWebComponent.js"></script>
+ */
+export class MiliMascotElement extends HTMLElement {
+  static get observedAttributes() {
+    return ['state', 'transparent', 'track-cursor', 'bat', 'headwear', 'tzitzis'];
+  }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._raf = null;
+    this._clock = new THREE.Clock();
+  }
+
+  connectedCallback() {
+    const style = document.createElement('style');
+    style.textContent = `
+      :host {
+        display: block;
+        width: 100%;
+        height: 100%;
+        min-height: 260px;
+        position: relative;
+        user-select: none;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        outline: none;
+        cursor: pointer;
+      }
+    `;
+    this.shadowRoot.appendChild(style);
+
+    this.canvas = document.createElement('canvas');
+    this.shadowRoot.appendChild(this.canvas);
+
+    this._initScene();
+    this._bindEvents();
+    this._applyAttributes();
+    this._animate();
+  }
+
+  disconnectedCallback() {
+    if (this._raf) cancelAnimationFrame(this._raf);
+    window.removeEventListener('pointermove', this._onPointerMove);
+    this._resizeObserver?.disconnect();
+    this.renderer?.dispose();
+  }
+
+  attributeChangedCallback() {
+    if (this.animator) this._applyAttributes();
+  }
+
+  _initScene() {
+    const transparent = this.hasAttribute('transparent');
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: true,
+      alpha: transparent,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    this.scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    this.camera = new THREE.PerspectiveCamera(35, 1, 0.1, 40);
+    this.camera.position.set(0, 1.72, 5.65);
+    this.camera.lookAt(0, 1.38, 0);
+
+    // Three-point stadium lighting
+    const hemi = new THREE.HemisphereLight(0xdfeaff, 0x16223b, 0.75);
+    this.scene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xfff6e8, 1.65);
+    key.position.set(2.8, 4.6, 4.2);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    this.scene.add(key);
+
+    const rim = new THREE.DirectionalLight(0x38bdf8, 1.15);
+    rim.position.set(-3.2, 2.8, -3.0);
+    this.scene.add(rim);
+
+    // Soft contact shadow disc
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(6, 6),
+      new THREE.ShadowMaterial({ opacity: 0.34 })
+    );
+    shadowPlane.rotation.x = -Math.PI * 0.5;
+    shadowPlane.receiveShadow = true;
+    this.scene.add(shadowPlane);
+
+    this.rig = new MiliRig();
+    this.scene.add(this.rig.root);
+    this.animator = new MiliAnimator(this.rig);
+
+    this._resizeObserver = new ResizeObserver(() => this._resize());
+    this._resizeObserver.observe(this);
+    this._resize();
+  }
+
+  _bindEvents() {
+    this._onPointerMove = (e) => {
+      const rect = this.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
+      this.animator.setPointer(nx, ny);
+    };
+    window.addEventListener('pointermove', this._onPointerMove, { passive: true });
+
+    this.canvas.addEventListener('click', () => {
+      this.animator.triggerPoke();
+      this.dispatchEvent(new CustomEvent('mili-poke', { bubbles: true }));
+    });
+  }
+
+  _applyAttributes() {
+    const state = this.getAttribute('state') || 'heroBat';
+    this.animator.setState(state);
+    this.animator.followCursor = this.getAttribute('track-cursor') !== 'false';
+    this.animator.showBat = this.getAttribute('bat') !== 'false';
+    const headwear = this.getAttribute('headwear') || 'cap';
+    this.rig.setHeadwear(headwear);
+    const hasTzitzis = this.hasAttribute('tzitzis') && this.getAttribute('tzitzis') !== 'false';
+    this.rig.setTzitzis(hasTzitzis);
+  }
+
+  _resize() {
+    const w = this.clientWidth || 320;
+    const h = this.clientHeight || 320;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h, false);
+  }
+
+  _animate() {
+    this._raf = requestAnimationFrame(() => this._animate());
+    const dt = this._clock.getDelta();
+    this.animator.update(dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Public game API */
+  play(state) {
+    this.setAttribute('state', state);
+  }
+
+  react(event) {
+    const map = {
+      win: 'win',
+      streak: 'win',
+      homerun: 'swing',
+      wrong: 'oops',
+      miss: 'oops',
+      hello: 'wave',
+      think: 'skeptical',
+      laugh: 'laugh',
+      idle: 'idle',
+      run: 'run',
+      jump: 'jump',
+    };
+    this.play(map[event] || 'idle');
+  }
+
+  exportGLB(filename = 'mili-game-character.glb') {
+    const clips = bakeMiliAnimationClips(this.rig);
+    const exporter = new GLTFExporter();
+    return new Promise((resolve, reject) => {
+      exporter.parse(
+        this.rig.root,
+        (result) => {
+          const blob = new Blob([result], { type: 'model/gltf-binary' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          resolve(blob);
+        },
+        reject,
+        { binary: true, animations: clips }
+      );
+    });
+  }
+}
+
+if (!customElements.get('mili-mascot')) {
+  customElements.define('mili-mascot', MiliMascotElement);
+}

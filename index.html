@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mili 3D — milimgames.com Interactive Game Character</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js",
+          "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div class="studio-shell">
+      <div class="viewport-wrap">
+        <div class="top-brand">
+          <div class="brand-pill">
+            <span class="brand-dot"></span>
+            <div>
+              <div class="brand-title">Mili 3D · מילים</div>
+              <div class="brand-sub">milimgames.com Full Game Character</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="quip-bubble" class="quip-bubble">Nice word! 🔥</div>
+
+        <canvas id="mili-canvas"></canvas>
+
+        <div class="camera-bar">
+          <button class="cam-btn active" data-cam="hero">3/4 Hero</button>
+          <button class="cam-btn" data-cam="front">Front</button>
+          <button class="cam-btn" data-cam="side">Side</button>
+          <button class="cam-btn" data-cam="back">Back</button>
+          <button class="cam-btn" data-cam="face">Face Close-Up</button>
+        </div>
+      </div>
+
+      <aside class="control-panel">
+        <div>
+          <h2 class="section-label">Game Animations & Poses</h2>
+          <div id="anim-grid" class="anim-grid"></div>
+        </div>
+
+        <div>
+          <h2 class="section-label">Facial Expression Override</h2>
+          <div id="expr-row" class="chip-row">
+            <button class="chip-btn active" data-expr="">Auto</button>
+            <button class="chip-btn" data-expr="smile">Big Smile</button>
+            <button class="chip-btn" data-expr="smirk">Cool Smirk</button>
+            <button class="chip-btn" data-expr="laugh">Laugh</button>
+            <button class="chip-btn" data-expr="shock">Whoa!</button>
+            <button class="chip-btn" data-expr="oops">Oops</button>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="section-label">Headwear & Tzitzis</h2>
+          <div id="headwear-row" class="chip-row" style="margin-bottom: 10px;">
+            <button class="chip-btn active" data-headwear="cap">Baseball Cap</button>
+            <button class="chip-btn" data-headwear="yarmulka">Blue Yarmulka</button>
+            <button class="chip-btn" data-headwear="none">No Hat</button>
+          </div>
+          <div class="toggle-list">
+            <label class="toggle-item">
+              <span>Show 3D Tzitzis</span>
+              <input id="toggle-tzitzis" type="checkbox" />
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="section-label">Interactive Controls</h2>
+          <div class="toggle-list">
+            <label class="toggle-item">
+              <span>Cursor Eye & Head Tracking</span>
+              <input id="toggle-cursor" type="checkbox" checked />
+            </label>
+            <label class="toggle-item">
+              <span>Baseball Bat Prop</span>
+              <input id="toggle-bat" type="checkbox" checked />
+            </label>
+            <label class="toggle-item">
+              <span>Auto-Rotate Turntable</span>
+              <input id="toggle-rotate" type="checkbox" />
+            </label>
+            <label class="toggle-item">
+              <span>Transparent Overlay Mode</span>
+              <input id="toggle-transparent" type="checkbox" />
+            </label>
+          </div>
+        </div>
+
+        <div class="action-stack">
+          <button id="btn-export-glb" class="primary-btn">
+            ⬇ Export Animated .GLB (All 10 Clips)
+          </button>
+          <button id="btn-copy-embed" class="secondary-btn">
+            &lt;/&gt; Copy &lt;mili-mascot&gt; Embed Code
+          </button>
+          <p class="hint-text">Drag to orbit 360° · Scroll to zoom · Click Mili to poke!</p>
+        </div>
+      </aside>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
