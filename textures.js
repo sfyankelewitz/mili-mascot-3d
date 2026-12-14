@@ -320,7 +320,8 @@ export function createYarmulkaTexture(size = 512) {
 }
 
 /**
- * Generates woven elastic navy suspender strap color + bump textures with subtle golden edge piping.
+ * Generates woven elastic baseball-seam red (#d41f27) suspender strap color + bump textures
+ * with subtle baseball stitch markings so the straps echo classic baseball seams.
  */
 export function createSuspenderTexture() {
   const w = 128;
@@ -328,8 +329,8 @@ export function createSuspenderTexture() {
   const { canvas: colCanvas, ctx: colCtx } = makeCanvas(w, h);
   const { canvas: bumpCanvas, ctx: bumpCtx } = makeCanvas(w, h);
 
-  // Rich navy elastic base
-  colCtx.fillStyle = '#142d61';
+  // Signature Mili baseball-seam crimson red
+  colCtx.fillStyle = '#d41f27';
   colCtx.fillRect(0, 0, w, h);
 
   bumpCtx.fillStyle = '#7c7c7c';
@@ -337,33 +338,45 @@ export function createSuspenderTexture() {
 
   // Woven horizontal elastic ribs
   for (let y = 0; y < h; y += 4) {
-    colCtx.fillStyle = y % 8 === 0 ? 'rgba(30, 62, 126, 0.34)' : 'rgba(7, 16, 38, 0.32)';
+    colCtx.fillStyle = y % 8 === 0 ? 'rgba(255, 110, 110, 0.16)' : 'rgba(110, 10, 16, 0.22)';
     colCtx.fillRect(0, y, w, 2);
 
-    bumpCtx.fillStyle = y % 8 === 0 ? '#a4a4a4' : '#5c5c5c';
+    bumpCtx.fillStyle = y % 8 === 0 ? '#a4a4a4' : '#5a5a5a';
     bumpCtx.fillRect(0, y, w, 2);
   }
 
-  // Subtle vertical weave threads
-  for (let x = 0; x < w; x += 6) {
-    colCtx.fillStyle = 'rgba(255, 255, 255, 0.035)';
-    colCtx.fillRect(x, 0, 2, h);
-  }
+  // Subtle darker crimson edge trim
+  colCtx.fillStyle = 'rgba(120, 12, 18, 0.45)';
+  colCtx.fillRect(0, 0, 8, h);
+  colCtx.fillRect(w - 8, 0, 8, h);
 
-  // Subtle golden-yellow double pinstripe accent near edges
-  colCtx.fillStyle = '#f5bf14';
-  colCtx.fillRect(10, 0, 5, h);
-  colCtx.fillRect(w - 15, 0, 5, h);
+  // Subtle baseball-style chevron stitch pattern down the center
+  colCtx.strokeStyle = 'rgba(255, 225, 220, 0.34)';
+  colCtx.lineWidth = 3.5;
+  colCtx.lineCap = 'round';
+  bumpCtx.strokeStyle = '#c8c8c8';
+  bumpCtx.lineWidth = 4;
+  bumpCtx.lineCap = 'round';
+
+  for (let y = 16; y < h; y += 32) {
+    for (const targetCtx of [colCtx, bumpCtx]) {
+      targetCtx.beginPath();
+      targetCtx.moveTo(w * 0.24, y - 8);
+      targetCtx.lineTo(w * 0.5, y + 6);
+      targetCtx.lineTo(w * 0.76, y - 8);
+      targetCtx.stroke();
+    }
+  }
 
   const map = new THREE.CanvasTexture(colCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(1, 3);
+  map.repeat.set(1, 3.5);
   map.anisotropy = 8;
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(1, 3);
+  bumpMap.repeat.set(1, 3.5);
 
   return { map, bumpMap };
 }

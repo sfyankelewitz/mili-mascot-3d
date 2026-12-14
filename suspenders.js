@@ -145,7 +145,7 @@ export class SuspenderSystem {
     this.group = new THREE.Group();
     this.group.name = 'SuspendersGroup';
 
-    this.profile = buildStrapProfile(0.043, 0.013);
+    this.profile = buildStrapProfile(0.044, 0.015);
     this.sides = {};
 
     [-1, 1].forEach((sign) => {
@@ -191,24 +191,26 @@ export class SuspenderSystem {
       frontMesh.receiveShadow = true;
       sideGroup.add(frontMesh);
 
-      // Back strap curving cleanly over the shoulder and down the rear dome to the back waistband clip
+      // Back strap curving cleanly over the shoulder and down the rear dome in matching baseball arc
       const backMesh = this._buildBackStrap(sign, strapMat);
       sideGroup.add(backMesh);
 
       // Gold adjustment buckle, front waist clip, back waist clip, and shoulder anchor
       const hw = createGoldHardware(goldMat);
-      hw.clip.position.set(sign * 0.38, -0.71, 0.24);
-      hw.clip.rotation.set(-0.35, sign * 0.36, -sign * 0.22);
+      const frontClipPos = this._projectSurf(sign * 0.56, -0.58, 0.022, 1);
+      hw.clip.position.copy(frontClipPos);
+      hw.clip.rotation.set(-0.42, sign * 0.58, -sign * 0.22);
       sideGroup.add(hw.slider, hw.clip);
 
-      const shoulderPos = this._projectSurf(sign * 0.43, 0.49, 0.028, 1);
+      const shoulderPos = this._projectSurf(sign * 0.57, 0.52, 0.024, 1);
       hw.shoulderAnchor.position.copy(shoulderPos);
-      hw.shoulderAnchor.lookAt(shoulderPos.x * 1.4, shoulderPos.y * 1.35, shoulderPos.z * 2.2);
+      hw.shoulderAnchor.lookAt(shoulderPos.x * 1.45, shoulderPos.y * 1.35, shoulderPos.z * 2.2);
       sideGroup.add(hw.shoulderAnchor);
 
       const backClip = createGoldHardware(goldMat).clip;
-      backClip.position.set(sign * 0.34, -0.70, -0.32);
-      backClip.rotation.set(0.35, -sign * 0.32, -sign * 0.18);
+      const backClipPos = this._projectSurf(sign * 0.52, -0.58, 0.022, -1);
+      backClip.position.copy(backClipPos);
+      backClip.rotation.set(0.42, -sign * 0.52, -sign * 0.2);
       sideGroup.add(backClip);
 
       // Pre-allocate CatmullRomCurve3 control points so update() allocates zero objects
@@ -230,7 +232,7 @@ export class SuspenderSystem {
         shoulderAnchor: hw.shoulderAnchor,
         controlPoints,
         curve,
-        thumbTargetLocal: new THREE.Vector3(sign * 0.43, 0.02, 0.56),
+        thumbTargetLocal: new THREE.Vector3(sign * 0.515, 0.0, 0.55),
       };
     });
 
@@ -246,16 +248,24 @@ export class SuspenderSystem {
     return out.set(x, y, z);
   }
 
+  _baseballSeamX(sign, y) {
+    // Matches the classic Mili baseball seam )( hourglass curve:
+    // t in [0, 1] across y in [0.56, -0.56]
+    const t = THREE.MathUtils.clamp((0.56 - y) / 1.12, 0, 1);
+    const arc = Math.cos((t - 0.5) * Math.PI) * 0.085;
+    return sign * (0.60 - arc);
+  }
+
   _buildBackStrap(sign, strapMat) {
-    // Curves from front shoulder anchor over top shoulder crest and down the back to back waist clip
+    // Curves from front shoulder anchor over shoulder crest and down the back in matching baseball seam arc
     const backPts = [
-      this._projectSurf(sign * 0.43, 0.51, 0.024, 1),
-      this._projectSurf(sign * 0.44, 0.63, 0.032, 0.25),
-      this._projectSurf(sign * 0.43, 0.61, 0.034, -1),
-      this._projectSurf(sign * 0.41, 0.32, 0.032, -1),
-      this._projectSurf(sign * 0.38, -0.08, 0.032, -1),
-      this._projectSurf(sign * 0.35, -0.45, 0.030, -1),
-      new THREE.Vector3(sign * 0.34, -0.70, -0.32),
+      this._projectSurf(sign * 0.57, 0.52, 0.022, 1),
+      this._projectSurf(sign * 0.56, 0.61, 0.030, 0.25),
+      this._projectSurf(sign * 0.55, 0.54, 0.030, -1),
+      this._projectSurf(sign * 0.51, 0.26, 0.028, -1),
+      this._projectSurf(sign * 0.49, -0.02, 0.028, -1),
+      this._projectSurf(sign * 0.51, -0.32, 0.026, -1),
+      this._projectSurf(sign * 0.52, -0.58, 0.022, -1),
     ];
     const curve = new THREE.CatmullRomCurve3(backPts);
     const tube = new THREE.TubeGeometry(curve, 28, 0.028, 8, false);
@@ -283,26 +293,29 @@ export class SuspenderSystem {
     const s = side.sign;
     const [p0, p1, p2, p3, p4] = side.controlPoints;
 
-    // Anchor points: shoulder attachment -> upper chest -> mid bow -> lower chest/buckle -> waist clip
-    this._projectSurf(s * 0.43, 0.51, 0.028, 1, p0);
-    this._projectSurf(s * 0.435, 0.28, 0.042 + Math.max(0, pullAmt) * 0.055, 1, p1);
+    // Baseball-seam )( shaping from shoulder attachment -> upper arc -> center pinch/bow -> lower arc -> waist clip
+    this._projectSurf(s * 0.57, 0.52, 0.024, 1, p0);
+
+    const x1 = this._baseballSeamX(s, 0.26);
+    this._projectSurf(x1, 0.26, 0.036 + Math.max(0, pullAmt) * 0.055, 1, p1);
     p1.x += swayX * 0.015;
     p1.y += bounceY * 0.02;
 
-    // Middle elastic bow point: clears eye/mouth/Mem cleanly between ±0.34 and ±0.52
-    const bowZ = Math.max(-0.02, pullAmt * 0.28 + Math.max(0, bounceY) * 0.04);
-    const bowX = s * (pullAmt * 0.075) + swayX * 0.05;
-    this._projectSurf(s * 0.43, 0.0, 0.056, 1, p2);
+    // Middle elastic bow point: curved outward from the ball surface (Z) and matching baseball contour (X)
+    const x2 = this._baseballSeamX(s, 0.0);
+    const bowZ = Math.max(-0.01, pullAmt * 0.28 + Math.max(0, bounceY) * 0.04);
+    const bowX = s * (pullAmt * 0.07) + swayX * 0.045;
+    this._projectSurf(x2, 0.0, 0.048, 1, p2);
     p2.x += bowX;
     p2.z += bowZ;
-    p2.y += bounceY * 0.05 - Math.max(0, pullAmt) * 0.025;
+    p2.y += bounceY * 0.05 - Math.max(0, pullAmt) * 0.02;
 
-    // Lower chest & gold adjuster buckle region
-    this._projectSurf(s * 0.41, -0.34, 0.046 + Math.max(0, pullAmt) * 0.09, 1, p3);
+    const x3 = this._baseballSeamX(s, -0.28);
+    this._projectSurf(x3, -0.28, 0.038 + Math.max(0, pullAmt) * 0.085, 1, p3);
     p3.x += bowX * 0.45;
     p3.y += bounceY * 0.025;
 
-    p4.set(s * 0.38, -0.71, 0.24);
+    this._projectSurf(s * 0.56, -0.58, 0.022, 1, p4);
 
     // Save thumb hook target right behind the stretched strap
     side.thumbTargetLocal.copy(p2);

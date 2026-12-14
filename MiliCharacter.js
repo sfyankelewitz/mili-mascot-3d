@@ -1052,8 +1052,7 @@ export class MiliRig {
     rimRing.receiveShadow = true;
     this.torso.add(rimRing);
 
-    // 3. 3D Wavy Red Baseball Seams on Left & Right of front dome
-    this._buildBaseballSeams();
+    // 3. Red baseball-seam suspenders (built below in 6b replacing static stitching)
 
     // 4. 3D Sculpted Hebrew מ emblem on chest
     const chestMem = createChestMemMesh({
