@@ -3,35 +3,65 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Mili 3D — milimgames.com Interactive Game Character</title>
+    <title>Mili 3D — Interactive Character & Game Integration Studio</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <div class="studio-shell">
+    <div id="studio-shell" class="studio-shell">
       <div class="viewport-wrap">
         <div class="top-brand">
           <div class="brand-pill">
             <span class="brand-dot"></span>
             <div>
               <div class="brand-title">Mili 3D · מילים</div>
-              <div class="brand-sub">milimgames.com Full Game Character</div>
+              <div class="brand-sub">Character &amp; Game Integration Studio</div>
             </div>
+          </div>
+          <div id="game-hud-pill" class="game-hud-pill" hidden>
+            <span id="game-hud-mode">Platformer</span>
+            <span class="game-hud-keys">←/→ Move · Space Jump (2× Flip) · ↓ Slide · G Shades</span>
+            <strong id="game-hud-score">Stars: 0</strong>
+            <button id="btn-exit-game-hud" class="mini-stop-btn" type="button">Exit</button>
           </div>
         </div>
 
-        <div id="quip-bubble" class="quip-bubble">Nice word! 🔥</div>
+        <div id="quip-bubble" class="quip-bubble">Nice word!</div>
 
         <canvas id="mili-canvas"></canvas>
 
-        <div id="demo-trigger-bar" class="demo-trigger-bar" aria-label="Quick Motion & Suspender Triggers">
+        <div id="demo-trigger-bar" class="demo-trigger-bar" aria-label="Quick Motion Triggers">
           <button class="demo-btn" data-trigger="idle">Idle</button>
           <button class="demo-btn" data-trigger="wave">Wave</button>
           <button class="demo-btn" data-trigger="jump">Jump</button>
+          <button class="demo-btn" data-trigger="slide">Slide</button>
           <button class="demo-btn" data-trigger="celebrate">Celebrate</button>
-          <button class="demo-btn" data-trigger="talk">Talk</button>
           <span class="demo-divider"></span>
-          <button id="btn-snap-suspenders" class="demo-btn demo-accent" type="button">Snap Suspenders</button>
+          <button id="btn-confetti-top" class="demo-btn" type="button">Confetti</button>
           <button id="btn-poke-mili" class="demo-btn demo-accent" type="button">Poke</button>
+          <button id="btn-toggle-hud" class="demo-btn" type="button" title="Toggle Side Panel (H)">Hide Panel</button>
+        </div>
+
+        <!-- Floating Action Director Bar -->
+        <div class="director-float-bar">
+          <div class="director-input-row">
+            <input
+              id="director-cmd-input"
+              class="director-cmd-input"
+              type="text"
+              placeholder='Tell Mili what to do: e.g. "walk around and do a flip" or "put sunglasses on head"'
+            />
+            <button id="btn-director-mic" class="dir-mic-btn" type="button" title="Speak Command">Mic</button>
+            <button id="btn-director-run" class="dir-run-btn" type="button">Run</button>
+            <button id="btn-director-stop" class="dir-stop-btn" type="button" hidden>Stop</button>
+          </div>
+          <div class="director-quick-row">
+            <button class="dir-chip" data-cmd="walk around and do a flip" type="button">Walk &amp; Flip</button>
+            <button class="dir-chip" data-cmd="put on sunglasses" type="button">Shades On</button>
+            <button class="dir-chip" data-cmd="put sunglasses on head" type="button">Shades On Head</button>
+            <button class="dir-chip" data-cmd="take off sunglasses" type="button">Shades Off</button>
+            <button class="dir-chip" data-cmd="run around, jump, slide, and celebrate" type="button">Runner Combo</button>
+            <span id="director-status-pill" class="director-status-pill" hidden></span>
+          </div>
         </div>
 
         <div class="camera-bar">
@@ -44,73 +74,292 @@
       </div>
 
       <aside class="control-panel">
-        <div>
-          <h2 class="section-label">Game Animations & Poses</h2>
-          <div id="anim-grid" class="anim-grid"></div>
-        </div>
+        <nav class="studio-tabs" role="tablist" aria-label="Studio Sections">
+          <button class="tab-btn active" data-tab="motion" role="tab" aria-selected="true">Motion</button>
+          <button class="tab-btn" data-tab="director" role="tab" aria-selected="false">Director</button>
+          <button class="tab-btn" data-tab="voice" role="tab" aria-selected="false">Voice</button>
+          <button class="tab-btn" data-tab="stage" role="tab" aria-selected="false">Style</button>
+          <button class="tab-btn" data-tab="export" role="tab" aria-selected="false">Export</button>
+        </nav>
 
-        <div>
-          <h2 class="section-label">Facial Expression Override</h2>
-          <div id="expr-row" class="chip-row">
-            <button class="chip-btn active" data-expr="">Auto</button>
-            <button class="chip-btn" data-expr="smile">Big Smile</button>
-            <button class="chip-btn" data-expr="smirk">Cool Smirk</button>
-            <button class="chip-btn" data-expr="laugh">Laugh</button>
-            <button class="chip-btn" data-expr="shock">Whoa!</button>
-            <button class="chip-btn" data-expr="oops">Oops</button>
+        <!-- TAB 1: MOTION & LIVE GAME TEST -->
+        <section class="tab-pane active" data-pane="motion">
+          <div>
+            <h2 class="section-label">Game Testbed (Playtest Controls)</h2>
+            <div class="control-card">
+              <div id="game-mode-row" class="chip-row">
+                <button class="chip-btn active" data-gamemode="off" type="button">Studio Orbit</button>
+                <button class="chip-btn" data-gamemode="platformer" type="button">Mario Platformer</button>
+                <button class="chip-btn" data-gamemode="runner" type="button">Subway Runner</button>
+              </div>
+              <p class="hint-text" style="text-align: left; margin-top: 7px;">
+                Test your customized Mili with <strong>Arrow Keys / WASD</strong>, <strong>Space</strong> to Jump (2× Flip), <strong>Down/S</strong> to Slide, and <strong>G</strong> to flip sunglasses!
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div>
-          <h2 class="section-label">Headwear, Suspenders & Tzitzis</h2>
-          <div id="headwear-row" class="chip-row" style="margin-bottom: 10px;">
-            <button class="chip-btn active" data-headwear="cap">Baseball Cap</button>
-            <button class="chip-btn" data-headwear="yarmulka">Blue Yarmulka</button>
-            <button class="chip-btn" data-headwear="none">No Hat</button>
+          <div>
+            <h2 class="section-label">Game Animations &amp; Poses</h2>
+            <div id="anim-grid" class="anim-grid"></div>
           </div>
-          <div class="toggle-list">
-            <label class="toggle-item">
-              <span>Show 3D Suspenders</span>
-              <input id="toggle-suspenders" type="checkbox" checked />
-            </label>
-            <label class="toggle-item">
-              <span>Show 3D Tzitzis</span>
-              <input id="toggle-tzitzis" type="checkbox" />
-            </label>
-          </div>
-        </div>
 
-        <div>
-          <h2 class="section-label">Interactive Controls</h2>
-          <div class="toggle-list">
-            <label class="toggle-item">
-              <span>Cursor Eye & Head Tracking</span>
-              <input id="toggle-cursor" type="checkbox" checked />
-            </label>
-            <label class="toggle-item">
-              <span>Baseball Bat Prop</span>
-              <input id="toggle-bat" type="checkbox" checked />
-            </label>
-            <label class="toggle-item">
-              <span>Auto-Rotate Turntable</span>
-              <input id="toggle-rotate" type="checkbox" />
-            </label>
-            <label class="toggle-item">
-              <span>Transparent Overlay Mode</span>
-              <input id="toggle-transparent" type="checkbox" />
-            </label>
+          <div>
+            <h2 class="section-label">Facial Expression Override</h2>
+            <div id="expr-row" class="chip-row">
+              <button class="chip-btn active" data-expr="">Auto</button>
+              <button class="chip-btn" data-expr="smile">Big Smile</button>
+              <button class="chip-btn" data-expr="smirk">Cool Smirk</button>
+              <button class="chip-btn" data-expr="laugh">Laugh</button>
+              <button class="chip-btn" data-expr="shock">Whoa!</button>
+              <button class="chip-btn" data-expr="oops">Oops</button>
+            </div>
           </div>
-        </div>
 
-        <div class="action-stack">
-          <button id="btn-export-glb" class="primary-btn">
-            ⬇ Export Animated .GLB (All 12 Clips)
-          </button>
-          <button id="btn-copy-embed" class="secondary-btn">
-            &lt;/&gt; Copy &lt;mili-mascot&gt; Embed Code
-          </button>
-          <p class="hint-text">Drag to orbit 360° · Scroll to zoom · Click Mili to poke!</p>
-        </div>
+          <div>
+            <h2 class="section-label">Playback &amp; Living Motion</h2>
+            <div class="control-card">
+              <div class="slider-row">
+                <span>Animation Speed</span>
+                <strong id="speed-label">1.00x</strong>
+              </div>
+              <input id="slider-speed" type="range" min="0.25" max="1.75" step="0.05" value="1.0" />
+              <div class="btn-row" style="margin-top: 8px;">
+                <button id="btn-pause-anim" class="chip-btn" type="button">Pause Motion</button>
+                <label class="inline-check">
+                  <input id="toggle-fidget" type="checkbox" checked />
+                  <span>Idle Micro-Fidgets</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: DIRECTOR, CHOREOGRAPHY TIMELINE & SFX -->
+        <section class="tab-pane" data-pane="director">
+          <div>
+            <h2 class="section-label">Cutscene Timeline Builder</h2>
+            <div class="control-card">
+              <div id="timeline-steps-list" class="timeline-list"></div>
+              <div class="btn-row" style="margin-top: 8px;">
+                <button id="btn-tl-play" class="dir-run-btn" style="flex:1;" type="button">Play</button>
+                <button id="btn-tl-loop" class="chip-btn" type="button">Loop: Off</button>
+                <button id="btn-tl-clear" class="mini-stop-btn" type="button">Clear</button>
+              </div>
+              <div class="btn-row" style="margin-top: 8px;">
+                <input id="tl-save-name" class="tts-input" style="flex:1; padding: 6px 8px;" placeholder="Routine name..." />
+                <button id="btn-tl-save" class="chip-btn" type="button">Save Routine</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h2 class="section-label">Add Steps to Timeline</h2>
+            <div class="control-card">
+              <div class="chip-row">
+                <button class="chip-btn tl-add-btn" data-step="walkAround" type="button">+ Walk Around</button>
+                <button class="chip-btn tl-add-btn" data-step="runAround" type="button">+ Run Sprint</button>
+                <button class="chip-btn tl-add-btn" data-step="flip" type="button">+ Front Flip</button>
+                <button class="chip-btn tl-add-btn" data-step="backflip" type="button">+ Backflip</button>
+                <button class="chip-btn tl-add-btn" data-step="spin" type="button">+ 360° Spin</button>
+                <button class="chip-btn tl-add-btn" data-step="jump" type="button">+ Jump</button>
+                <button class="chip-btn tl-add-btn" data-step="slide" type="button">+ Slide</button>
+                <button class="chip-btn tl-add-btn" data-step="swing" type="button">+ Swing</button>
+                <button class="chip-btn tl-add-btn" data-step="celebrate" type="button">+ Celebrate</button>
+                <button class="chip-btn tl-add-btn" data-step="wave" type="button">+ Wave</button>
+                <button class="chip-btn tl-add-btn" data-step="shadesOn" type="button">+ Shades On</button>
+                <button class="chip-btn tl-add-btn" data-step="shadesHead" type="button">+ Shades Head</button>
+                <button class="chip-btn tl-add-btn" data-step="returnHome" type="button">+ Return Center</button>
+              </div>
+              <div class="btn-row" style="margin-top: 8px;">
+                <select id="tl-voice-select" class="tts-select" style="flex:1; margin-top:0;"></select>
+                <button id="btn-tl-add-voice" class="chip-btn" type="button">+ Voice/TTS</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h2 class="section-label">Saved Cutscenes</h2>
+            <div id="saved-cutscenes-list" class="voice-clips-list"></div>
+          </div>
+
+          <div>
+            <div class="section-header-row">
+              <h2 class="section-label" style="margin:0;">Game Sound FX &amp; Confetti</h2>
+              <label class="inline-check" style="margin-left:0;">
+                <input id="toggle-sfx" type="checkbox" checked />
+                <span>Auto SFX</span>
+              </label>
+            </div>
+            <div class="chip-row">
+              <button class="chip-btn sfx-btn" data-sfx="homerun" type="button">Homerun</button>
+              <button class="chip-btn sfx-btn" data-sfx="fanfare" type="button">Fanfare</button>
+              <button class="chip-btn sfx-btn" data-sfx="jump" type="button">Jump</button>
+              <button class="chip-btn sfx-btn" data-sfx="flip" type="button">Flip Whoosh</button>
+              <button class="chip-btn sfx-btn" data-sfx="correct" type="button">Correct</button>
+              <button class="chip-btn sfx-btn" data-sfx="oops" type="button">Oops</button>
+              <button id="btn-sfx-confetti" class="chip-btn active" type="button">Confetti Burst</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: VOICE & LIP-SYNC -->
+        <section class="tab-pane" data-pane="voice">
+          <div>
+            <h2 class="section-label">Record Your Voice (Live Lip-Sync)</h2>
+            <div class="control-card">
+              <div class="btn-row">
+                <button id="btn-record-voice" class="record-btn" type="button">Record Mic</button>
+                <label class="chip-btn upload-chip">
+                  Upload Audio
+                  <input id="input-upload-audio" type="file" accept="audio/*" hidden />
+                </label>
+              </div>
+              <div class="vu-wrap" aria-label="Voice Level">
+                <div id="vu-fill" class="vu-fill"></div>
+              </div>
+              <div id="voice-status" class="voice-status">Ready — record your own voice or upload an audio clip.</div>
+
+              <div class="slider-row" style="margin-top: 10px;">
+                <span>Voice Character Pitch</span>
+                <strong id="pitch-label">1.08x</strong>
+              </div>
+              <input id="slider-voice-pitch" type="range" min="0.75" max="1.45" step="0.02" value="1.08" />
+              <div class="chip-row" style="margin-top: 6px;">
+                <button class="chip-btn pitch-preset" data-pitch="1.00" type="button">Natural</button>
+                <button class="chip-btn pitch-preset active" data-pitch="1.08" type="button">Mili</button>
+                <button class="chip-btn pitch-preset" data-pitch="1.26" type="button">Cartoon</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-header-row">
+              <h2 class="section-label" style="margin:0;">Saved Voice Clips</h2>
+              <button id="btn-stop-voice" class="mini-stop-btn" type="button">Stop Audio</button>
+            </div>
+            <div id="voice-clips-list" class="voice-clips-list"></div>
+          </div>
+
+          <div>
+            <h2 class="section-label">Type &amp; Mili Speaks (TTS)</h2>
+            <div class="control-card">
+              <textarea id="tts-input" class="tts-input" rows="2" placeholder="Type anything for Mili to say...">Home run! Let's play מילים!</textarea>
+              <select id="tts-voice-select" class="tts-select" aria-label="System Voice"></select>
+              <div class="btn-row" style="margin-top: 8px;">
+                <button id="btn-tts-speak" class="primary-btn" style="padding: 8px 12px; font-size: 12px;" type="button">Speak Now</button>
+              </div>
+              <div class="chip-row" style="margin-top: 8px;">
+                <button class="chip-btn quip-btn" data-quip="Ready to play Milim! Let's hit a home run!">Game Ready</button>
+                <button class="chip-btn quip-btn" data-quip="Boom! What an awesome word!">Awesome Word</button>
+                <button class="chip-btn quip-btn" data-quip="Ooh, close one! Try another letter!">Try Again</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: STYLE (29+ HEADWEAR, EYEWEAR, CAPE, PROPS & COLORWAYS) -->
+        <section class="tab-pane" data-pane="stage">
+          <div>
+            <h2 class="section-label">Headwear (12 Fitted Styles)</h2>
+            <div id="headwear-row" class="chip-row"></div>
+          </div>
+
+          <div>
+            <h2 class="section-label">Eyewear &amp; Interactive Placement</h2>
+            <div id="eyewear-row" class="chip-row"></div>
+            <div id="eyewear-pose-row" class="chip-row" style="margin-top: 7px;">
+              <button class="chip-btn active" data-eyepose="eyes" type="button">Wear On Eyes</button>
+              <button class="chip-btn" data-eyepose="head" type="button">Rest On Head</button>
+              <button class="chip-btn" data-eyepose="none" type="button">Take Off</button>
+            </div>
+          </div>
+
+          <div>
+            <h2 class="section-label">Neckwear &amp; Hero Cape</h2>
+            <div id="neckwear-row" class="chip-row"></div>
+          </div>
+
+          <div>
+            <h2 class="section-label">Held Props</h2>
+            <div id="prop-row" class="chip-row"></div>
+          </div>
+
+          <div>
+            <h2 class="section-label">Cap &amp; Sneaker Colorways</h2>
+            <div id="color-swatch-row" class="swatch-row"></div>
+          </div>
+
+          <div>
+            <h2 class="section-label">Studio Lighting Mood</h2>
+            <div id="lighting-row" class="chip-row">
+              <button class="chip-btn active" data-light="stadium">Stadium Night</button>
+              <button class="chip-btn" data-light="daylight">Daylight Field</button>
+              <button class="chip-btn" data-light="golden">Golden Hour</button>
+              <button class="chip-btn" data-light="clean">Studio Clean</button>
+            </div>
+          </div>
+
+          <div>
+            <h2 class="section-label">Details &amp; Stage Controls</h2>
+            <div class="toggle-list">
+              <label class="toggle-item">
+                <span>Show 3D Tzitzis</span>
+                <input id="toggle-tzitzis" type="checkbox" />
+              </label>
+              <label class="toggle-item">
+                <span>Cursor Eye &amp; Head Tracking</span>
+                <input id="toggle-cursor" type="checkbox" checked />
+              </label>
+              <label class="toggle-item">
+                <span>Auto-Rotate Turntable</span>
+                <input id="toggle-rotate" type="checkbox" />
+              </label>
+              <label class="toggle-item">
+                <span>Transparent Overlay Mode</span>
+                <input id="toggle-transparent" type="checkbox" />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: GAME INTEGRATION & EXPORT -->
+        <section class="tab-pane" data-pane="export">
+          <div>
+            <h2 class="section-label">Game-Ready 3D Asset Export</h2>
+            <div class="action-stack">
+              <button id="btn-export-glb" class="primary-btn" type="button">
+                Export Game-Ready .GLB (All 17 Clips)
+              </button>
+              <button id="btn-snapshot-png" class="secondary-btn" type="button">
+                Download HD PNG Snapshot
+              </button>
+              <button id="btn-copy-config" class="secondary-btn" type="button">
+                Copy Character Preset JSON
+              </button>
+              <p class="hint-text">
+                Exports your exact customized Mili (only active hat, eyewear, cape &amp; prop) normalized at (0,0,0) for Three.js, Unity, Godot &amp; Blender.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <h2 class="section-label">Drop-In Game Code Generator</h2>
+            <div class="control-card">
+              <div id="code-template-row" class="chip-row" style="margin-bottom: 8px;">
+                <button class="chip-btn active" data-tpl="webcomponent" type="button">&lt;mili-mascot&gt;</button>
+                <button class="chip-btn" data-tpl="platformer" type="button">Mario Platformer</button>
+                <button class="chip-btn" data-tpl="runner" type="button">Subway Runner</button>
+                <button class="chip-btn" data-tpl="gltf" type="button">GLB Mixer</button>
+              </div>
+              <pre id="integration-code-preview" class="code-preview"></pre>
+              <button id="btn-copy-embed" class="secondary-btn" style="margin-top: 8px;" type="button">
+                Copy Integration Code
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <div class="panel-footer-hint">Drag to orbit · Scroll to zoom · Click Mili to poke</div>
       </aside>
     </div>
 

@@ -22,6 +22,7 @@ export function bakeMiliAnimationClips(rig, fps = 30) {
     rig.armL.elbow,
     rig.armL.hand,
     rig.armL.thumb.basePivot,
+    rig.armL.thumb.midPivot,
     rig.armL.indexFinger.basePivot,
     rig.armL.indexFinger.midPivot,
     rig.armL.otherFingers,
@@ -29,6 +30,7 @@ export function bakeMiliAnimationClips(rig, fps = 30) {
     rig.armR.elbow,
     rig.armR.hand,
     rig.armR.thumb.basePivot,
+    rig.armR.thumb.midPivot,
     rig.armR.indexFinger.basePivot,
     rig.armR.indexFinger.midPivot,
     rig.armR.otherFingers,
@@ -68,14 +70,15 @@ export function bakeMiliAnimationClips(rig, fps = 30) {
       const t = (f / frameCount) * duration;
       times.push(t);
 
-      // Keep bat in batWorldPivot for a clean single GLTF hierarchy during clip baking
-      const pose = evaluateStatePose(stateMeta.id, t, { showBat: stateMeta.id === 'heroBat' });
+      // Keep bat/prop in batWorldPivot for a clean single GLTF hierarchy during clip baking
+      const hasProp = rig.propMode !== 'none';
+      const pose = evaluateStatePose(stateMeta.id, t, { showBat: stateMeta.id === 'heroBat' && hasProp });
       if (pose.batMode === 'handR') {
         pose.batMode = 'hidden';
       }
       applyPoseToRig(rig, pose);
-      rig.bat.visible = true;
-      rig.bat.scale.setScalar(pose.batMode === 'hidden' ? 0.0001 : 1);
+      rig.bat.visible = hasProp;
+      rig.bat.scale.setScalar(hasProp && pose.batMode !== 'hidden' ? 1 : 0.0001);
 
       for (const node of trackedNodes) {
         posSamples.get(node.name).push(node.position.x, node.position.y, node.position.z);

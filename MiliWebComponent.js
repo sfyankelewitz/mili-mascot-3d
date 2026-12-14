@@ -4,17 +4,33 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { MiliRig } from './MiliCharacter.js';
 import { ANIMATION_STATES, MiliAnimator, resolveStateId } from './MiliAnimator.js';
 import { bakeMiliAnimationClips } from './bakeClips.js';
+import { MiliVoiceEngine } from './MiliVoice.js';
+import { ConfettiBurstSystem, MiliSoundFX } from './MiliEffects.js';
+import { MiliDirector } from './MiliDirector.js';
 
 /**
- * Drop-in <mili-mascot> Web Component for milimgames.com.
+ * Drop-in <mili-mascot> Web Component for milimgames.com and 3D Web games.
  *
  * Example:
- *   <mili-mascot state="idle" transparent track-cursor></mili-mascot>
+ *   <mili-mascot state="idle" headwear="crown" eyewear="shades" neckwear="cape" prop="trophy" transparent track-cursor></mili-mascot>
  *   <script type="module" src="/MiliWebComponent.js"></script>
  */
 export class MiliMascotElement extends HTMLElement {
   static get observedAttributes() {
-    return ['state', 'transparent', 'track-cursor', 'bat', 'headwear', 'tzitzis', 'suspenders', 'expression'];
+    return [
+      'state',
+      'transparent',
+      'track-cursor',
+      'bat',
+      'headwear',
+      'eyewear',
+      'eyewear-pose',
+      'neckwear',
+      'prop',
+      'color-preset',
+      'tzitzis',
+      'expression',
+    ];
   }
 
   constructor() {
@@ -58,6 +74,7 @@ export class MiliMascotElement extends HTMLElement {
     if (this._raf) cancelAnimationFrame(this._raf);
     window.removeEventListener('pointermove', this._onPointerMove);
     this._resizeObserver?.disconnect();
+    this._voice?.stopAll();
     this.renderer?.dispose();
   }
 
@@ -115,6 +132,18 @@ export class MiliMascotElement extends HTMLElement {
     this.rig = new MiliRig();
     this.scene.add(this.rig.root);
     this.animator = new MiliAnimator(this.rig);
+    this.confetti = new ConfettiBurstSystem(this.scene, 120);
+    this.soundFX = new MiliSoundFX();
+    this.director = new MiliDirector({
+      rig: this.rig,
+      animator: this.animator,
+      voiceEngine: this._ensureVoice(),
+      soundFX: this.soundFX,
+      confetti: this.confetti,
+      onStateSync: (st) => {
+        if (st) this.setAttribute('state', st);
+      },
+    });
 
     this._resizeObserver = new ResizeObserver(() => this._resize());
     this._resizeObserver.observe(this);
@@ -142,12 +171,14 @@ export class MiliMascotElement extends HTMLElement {
     this.animator.setState(resolved);
     this.animator.followCursor = this.getAttribute('track-cursor') !== 'false';
     this.animator.showBat = this.getAttribute('bat') !== 'false';
-    const headwear = this.getAttribute('headwear') || 'cap';
-    this.rig.setHeadwear(headwear);
+    this.rig.setHeadwear(this.getAttribute('headwear') || 'cap');
+    this.rig.setEyewear(this.getAttribute('eyewear') || 'none');
+    this.rig.setEyewearPose(this.getAttribute('eyewear-pose') || 'eyes');
+    this.rig.setNeckwear(this.getAttribute('neckwear') || 'none');
+    this.rig.setProp(this.getAttribute('prop') || (this.getAttribute('bat') === 'false' ? 'none' : 'bat'));
+    this.rig.setColorPreset(this.getAttribute('color-preset') || 'classic');
     const hasTzitzis = this.hasAttribute('tzitzis') && this.getAttribute('tzitzis') !== 'false';
     this.rig.setTzitzis(hasTzitzis);
-    const hasSuspenders = this.getAttribute('suspenders') !== 'false';
-    this.rig.setSuspenders(hasSuspenders);
     const expr = this.getAttribute('expression') || null;
     this.animator.setExpressionOverride(expr);
   }
@@ -163,7 +194,13 @@ export class MiliMascotElement extends HTMLElement {
   _animate() {
     this._raf = requestAnimationFrame(() => this._animate());
     const dt = this._clock.getDelta();
+    this.director?.update(dt);
+    if (this._voice) {
+      const sync = this._voice.update(dt);
+      this.animator.setAudioLipSync(sync.level, sync.vowelOpen, sync.energyPeak, sync.active);
+    }
     this.animator.update(dt);
+    this.confetti?.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -199,10 +236,6 @@ export class MiliMascotElement extends HTMLElement {
     this.dispatchEvent(new CustomEvent('mili-poke', { bubbles: true }));
   }
 
-  snapSuspenders(amount = 0.95) {
-    this.animator?.snapSuspenders(amount);
-  }
-
   setExpression(exprOrNull) {
     if (exprOrNull) {
       this.setAttribute('expression', exprOrNull);
@@ -216,13 +249,103 @@ export class MiliMascotElement extends HTMLElement {
     this.animator?.setPointer(nx, ny);
   }
 
-  setSuspenders(enabled) {
-    if (enabled) {
-      this.setAttribute('suspenders', 'true');
-    } else {
-      this.setAttribute('suspenders', 'false');
+  setAudioLevel(level = 0, vowelOpen = 0.5, energyPeak = level, active = true) {
+    this.animator?.setAudioLipSync(level, vowelOpen, energyPeak, active);
+  }
+
+  _ensureVoice() {
+    if (!this._voice) {
+      this._voice = new MiliVoiceEngine();
     }
-    this.rig?.setSuspenders(enabled);
+    return this._voice;
+  }
+
+  speak(text, opts = {}) {
+    return this._ensureVoice().speakText(text, opts);
+  }
+
+  playAudio(urlOrBlob, opts = {}) {
+    return this._ensureVoice().playClip(urlOrBlob, opts);
+  }
+
+  stopVoice() {
+    this._voice?.stopAll();
+  }
+
+  setHeadwear(mode) {
+    this.setAttribute('headwear', mode || 'cap');
+    this.rig?.setHeadwear(mode || 'cap');
+  }
+
+  setEyewear(mode, animate = true) {
+    const m = mode || 'none';
+    this.setAttribute('eyewear', m);
+    if (animate && this.animator) {
+      this.animator.triggerEyewearGesture({ eyewear: m, targetPose: m === 'none' ? 'none' : (this.rig?.eyewearPose || 'eyes') });
+    } else {
+      this.rig?.setEyewear(m);
+    }
+  }
+
+  setEyewearPose(pose = 'eyes', animate = true) {
+    const p = pose === 'head' ? 'head' : 'eyes';
+    this.setAttribute('eyewear-pose', p);
+    if (animate && this.animator) {
+      this.animator.triggerEyewearGesture({ targetPose: p });
+    } else {
+      this.rig?.setEyewearPose(p);
+    }
+  }
+
+  putOnShades(kind = 'shades') {
+    this.animator?.triggerEyewearGesture({ eyewear: kind, targetPose: 'eyes' });
+  }
+
+  shadesOnHead() {
+    this.animator?.triggerEyewearGesture({ targetPose: 'head' });
+  }
+
+  takeOffShades() {
+    this.animator?.triggerEyewearGesture({ targetPose: 'none' });
+  }
+
+  setNeckwear(mode) {
+    this.setAttribute('neckwear', mode || 'none');
+    this.rig?.setNeckwear(mode || 'none');
+  }
+
+  setProp(mode) {
+    this.setAttribute('prop', mode || 'bat');
+    this.rig?.setProp(mode || 'bat');
+  }
+
+  setColorPreset(presetId) {
+    this.setAttribute('color-preset', presetId || 'classic');
+    this.rig?.setColorPreset(presetId || 'classic');
+  }
+
+  getConfig() {
+    return this.rig?.getDesignConfig() || {};
+  }
+
+  applyConfig(cfg = {}) {
+    this.rig?.applyDesignConfig(cfg);
+  }
+
+  command(text) {
+    return this.director?.runCommand(text);
+  }
+
+  playSequence(steps, opts) {
+    this.director?.playSequence(steps, opts);
+  }
+
+  burstConfetti(origin = [0, 2.2, 0.15], count = 110) {
+    this.confetti?.burst(origin, count);
+  }
+
+  playSfx(id) {
+    this.soundFX?.play(id);
   }
 
   react(event) {
@@ -245,20 +368,28 @@ export class MiliMascotElement extends HTMLElement {
       speak: 'talk',
       laugh: 'laugh',
       idle: 'idle',
+      walk: 'walk',
       run: 'run',
       jump: 'jump',
+      slide: 'slide',
+      flip: 'flip',
+      backflip: 'backflip',
+      spin: 'spin',
       bounce: 'jump',
     };
     this.play(map[event] || event || 'idle');
   }
 
   exportGLB(filename = 'mili-game-character.glb') {
+    const restore = this.rig.prepareForCleanExport();
     const clips = bakeMiliAnimationClips(this.rig);
     const exporter = new GLTFExporter();
     return new Promise((resolve, reject) => {
       exporter.parse(
         this.rig.root,
         (result) => {
+          restore();
+          this.rig.bat.scale.setScalar(1);
           const blob = new Blob([result], { type: 'model/gltf-binary' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
@@ -268,7 +399,10 @@ export class MiliMascotElement extends HTMLElement {
           setTimeout(() => URL.revokeObjectURL(url), 1000);
           resolve(blob);
         },
-        reject,
+        (err) => {
+          restore();
+          reject(err);
+        },
         { binary: true, animations: clips }
       );
     });

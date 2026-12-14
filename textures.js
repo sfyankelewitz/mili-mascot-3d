@@ -101,7 +101,7 @@ export function createBadgeTexture(size = 512) {
   const { canvas, ctx } = makeCanvas(size, size);
   const cx = size / 2;
   const cy = size / 2;
-  const r = size * 0.46;
+  const r = size * 0.465;
 
   ctx.clearRect(0, 0, size, size);
 
@@ -111,29 +111,25 @@ export function createBadgeTexture(size = 512) {
   ctx.fillStyle = '#f5efe2';
   ctx.fill();
 
-  // Golden yellow border ring
-  ctx.lineWidth = size * 0.068;
-  ctx.strokeStyle = '#f5bf14';
-  ctx.stroke();
-
   // Clip interior for red wavy seams
   ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, cy, r - size * 0.032, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r - size * 0.028, 0, Math.PI * 2);
   ctx.clip();
 
   const drawWavySeam = (side) => {
     ctx.strokeStyle = '#d41f27';
-    ctx.lineWidth = size * 0.058;
+    ctx.lineWidth = size * 0.048;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    const steps = 40;
+    const steps = 48;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
-      const y = cy - r * 0.78 + t * (r * 1.56);
-      const curve = Math.cos((t - 0.5) * Math.PI) * (r * 0.12);
-      const wave = Math.sin(t * Math.PI * 8) * (size * 0.014);
-      const x = cx + side * (r * 0.50 - curve + wave);
+      const y = cy - r * 0.82 + t * (r * 1.64);
+      // Match Mili's body )( baseball curvature: closest near middle (clear of מ), flaring outward to rim at top/bottom
+      const curve = Math.cos((t - 0.5) * Math.PI) * (r * 0.22);
+      const wave = Math.sin(t * Math.PI * 8) * (size * 0.012);
+      const x = cx + side * (r * 0.75 - curve + wave);
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
@@ -144,8 +140,15 @@ export function createBadgeTexture(size = 512) {
   drawWavySeam(1);
   ctx.restore();
 
-  // Crisp navy Hebrew מ in center
-  drawMemOnCanvas(ctx, cx, cy + size * 0.01, size * 0.34, '#091d42');
+  // Golden yellow border ring drawn cleanly on top
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - size * 0.014, 0, Math.PI * 2);
+  ctx.lineWidth = size * 0.062;
+  ctx.strokeStyle = '#f5bf14';
+  ctx.stroke();
+
+  // Crisp navy Hebrew מ centered with generous breathing room from both red seams
+  drawMemOnCanvas(ctx, cx, cy + size * 0.008, size * 0.295, '#091d42');
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -154,66 +157,94 @@ export function createBadgeTexture(size = 512) {
 }
 
 /**
- * Generates warm amber-brown radial iris + dark limbal ring + pupil texture.
+ * Generates warm, friendly honey-amber radial iris + soulful pupil + dual catchlights.
  */
 export function createIrisTexture(size = 512) {
   const { canvas, ctx } = makeCanvas(size, size);
   const cx = size / 2;
   const cy = size / 2;
 
-  // White sclera background
+  // Soft warm sclera background
   ctx.fillStyle = '#fcfaf4';
   ctx.fillRect(0, 0, size, size);
 
-  // Outer iris circle (normalized to fit UV disc cleanly)
-  const irisR = size * 0.44;
+  // Outer iris circle
+  const irisR = size * 0.45;
   const grad = ctx.createRadialGradient(cx, cy, irisR * 0.25, cx, cy, irisR);
-  grad.addColorStop(0.0, '#b06428');
-  grad.addColorStop(0.48, '#6e3210');
-  grad.addColorStop(0.80, '#361506');
-  grad.addColorStop(1.0, '#120702');
+  grad.addColorStop(0.0, '#d98936');
+  grad.addColorStop(0.42, '#9e4f16');
+  grad.addColorStop(0.76, '#4d1f07');
+  grad.addColorStop(0.92, '#240c03');
+  grad.addColorStop(1.0, '#120602');
 
   ctx.beginPath();
   ctx.arc(cx, cy, irisR, 0, Math.PI * 2);
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // Subtle iris fibers
+  // Warm lower-iris bounce glow
+  const bounceGrad = ctx.createRadialGradient(cx, cy + irisR * 0.42, irisR * 0.05, cx, cy + irisR * 0.42, irisR * 0.62);
+  bounceGrad.addColorStop(0.0, 'rgba(255, 198, 110, 0.36)');
+  bounceGrad.addColorStop(1.0, 'rgba(255, 198, 110, 0.0)');
+  ctx.beginPath();
+  ctx.arc(cx, cy, irisR * 0.92, 0, Math.PI * 2);
+  ctx.fillStyle = bounceGrad;
+  ctx.fill();
+
+  // Soft radial iris fibers
   ctx.save();
   ctx.translate(cx, cy);
-  for (let i = 0; i < 72; i++) {
-    const a = (i / 72) * Math.PI * 2;
+  for (let i = 0; i < 84; i++) {
+    const a = (i / 84) * Math.PI * 2;
     ctx.rotate(a);
-    ctx.strokeStyle = i % 2 === 0 ? 'rgba(225,145,70,0.24)' : 'rgba(25,10,3,0.22)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(248, 178, 92, 0.22)' : 'rgba(30, 12, 4, 0.20)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(irisR * 0.50, 0);
-    ctx.lineTo(irisR * 0.90, 0);
+    ctx.lineTo(irisR * 0.89, 0);
     ctx.stroke();
     ctx.rotate(-a);
   }
   ctx.restore();
 
-  // Larger expressive pupil
+  // Big warm soulful pupil (prevents staring/scary look!)
   ctx.beginPath();
   ctx.arc(cx, cy, irisR * 0.56, 0, Math.PI * 2);
-  ctx.fillStyle = '#060609';
+  ctx.fillStyle = '#07070b';
   ctx.fill();
 
-  // Dual crisp Pixar catchlights
+  // Big friendly Pixar catchlights
   ctx.beginPath();
-  ctx.arc(cx - irisR * 0.30, cy - irisR * 0.30, irisR * 0.19, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.94)';
+  ctx.arc(cx - irisR * 0.29, cy - irisR * 0.30, irisR * 0.22, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
   ctx.fill();
 
   ctx.beginPath();
-  ctx.arc(cx + irisR * 0.28, cy + irisR * 0.26, irisR * 0.08, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.arc(cx + irisR * 0.28, cy + irisR * 0.26, irisR * 0.095, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
   ctx.fill();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Generates soft radial coral-peach cheek blush texture for warm friendly Pixar appeal.
+ */
+export function createCheekBlushTexture(size = 128) {
+  const { canvas, ctx } = makeCanvas(size, size);
+  const c = size / 2;
+  const grad = ctx.createRadialGradient(c, c, 2, c, c, c * 0.92);
+  grad.addColorStop(0.0, 'rgba(244, 118, 108, 0.42)');
+  grad.addColorStop(0.55, 'rgba(244, 128, 116, 0.18)');
+  grad.addColorStop(1.0, 'rgba(244, 128, 116, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -317,67 +348,5 @@ export function createYarmulkaTexture(size = 512) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
-}
-
-/**
- * Generates woven elastic baseball-seam red (#d41f27) suspender strap color + bump textures
- * with subtle baseball stitch markings so the straps echo classic baseball seams.
- */
-export function createSuspenderTexture() {
-  const w = 128;
-  const h = 256;
-  const { canvas: colCanvas, ctx: colCtx } = makeCanvas(w, h);
-  const { canvas: bumpCanvas, ctx: bumpCtx } = makeCanvas(w, h);
-
-  // Signature Mili baseball-seam crimson red
-  colCtx.fillStyle = '#d41f27';
-  colCtx.fillRect(0, 0, w, h);
-
-  bumpCtx.fillStyle = '#7c7c7c';
-  bumpCtx.fillRect(0, 0, w, h);
-
-  // Woven horizontal elastic ribs
-  for (let y = 0; y < h; y += 4) {
-    colCtx.fillStyle = y % 8 === 0 ? 'rgba(255, 110, 110, 0.16)' : 'rgba(110, 10, 16, 0.22)';
-    colCtx.fillRect(0, y, w, 2);
-
-    bumpCtx.fillStyle = y % 8 === 0 ? '#a4a4a4' : '#5a5a5a';
-    bumpCtx.fillRect(0, y, w, 2);
-  }
-
-  // Subtle darker crimson edge trim
-  colCtx.fillStyle = 'rgba(120, 12, 18, 0.45)';
-  colCtx.fillRect(0, 0, 8, h);
-  colCtx.fillRect(w - 8, 0, 8, h);
-
-  // Subtle baseball-style chevron stitch pattern down the center
-  colCtx.strokeStyle = 'rgba(255, 225, 220, 0.34)';
-  colCtx.lineWidth = 3.5;
-  colCtx.lineCap = 'round';
-  bumpCtx.strokeStyle = '#c8c8c8';
-  bumpCtx.lineWidth = 4;
-  bumpCtx.lineCap = 'round';
-
-  for (let y = 16; y < h; y += 32) {
-    for (const targetCtx of [colCtx, bumpCtx]) {
-      targetCtx.beginPath();
-      targetCtx.moveTo(w * 0.24, y - 8);
-      targetCtx.lineTo(w * 0.5, y + 6);
-      targetCtx.lineTo(w * 0.76, y - 8);
-      targetCtx.stroke();
-    }
-  }
-
-  const map = new THREE.CanvasTexture(colCanvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(1, 3.5);
-  map.anisotropy = 8;
-
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(1, 3.5);
-
-  return { map, bumpMap };
 }
 

@@ -32,6 +32,11 @@ export const ANIMATION_STATES = [
   { id: 'laugh', label: 'Laugh', loopDuration: 1.6, description: 'Crescent eyes & belly chuckle' },
   { id: 'skeptical', label: 'Bruh / Think', loopDuration: 2.8, description: 'Half-lidded eyebrow raise smirk' },
   { id: 'oops', label: 'Oops / Miss', loopDuration: 1.4, description: 'Funny flinch & shrug reaction' },
+  { id: 'walk', label: 'Walk Stroll', loopDuration: 0.96, description: 'Natural jaunty mascot walk' },
+  { id: 'flip', label: 'Front Flip', loopDuration: 1.35, description: 'Crouch, tucked 360° flip & landing' },
+  { id: 'backflip', label: 'Backflip', loopDuration: 1.35, description: 'Explosive tucked 360° backflip' },
+  { id: 'spin', label: '360° Spin', loopDuration: 1.05, description: 'Snappy mid-hop 360° victory twirl' },
+  { id: 'slide', label: 'Runner Slide', loopDuration: 0.95, description: 'Low Subway/Mario duck & power slide' },
 ];
 
 const STATE_ALIASES = {
@@ -39,6 +44,16 @@ const STATE_ALIASES = {
   happy: 'celebrate',
   speak: 'talk',
   hello: 'wave',
+  stroll: 'walk',
+  wander: 'walk',
+  frontflip: 'flip',
+  somersault: 'flip',
+  trick: 'backflip',
+  twirl: 'spin',
+  turn: 'spin',
+  duck: 'slide',
+  crouch: 'slide',
+  dodge: 'slide',
 };
 
 export function resolveStateId(state) {
@@ -61,22 +76,22 @@ function createNeutralPose() {
     capOffsetRot: [0, 0, 0],
     capOffsetY: 0,
 
-    // Face
+    // Face (warm, cheerful, non-scary Pixar default)
     eyeGaze: [0, 0], // [yaw, pitch]
     upperLidL: -0.78,
     upperLidR: -0.78,
     lowerLidL: 0.72,
     lowerLidR: 0.72,
-    browPosY: [0, 0],
-    browRotZ: [0, 0],
-    morphs: [0.65, 0, 0, 0, 0], // smile, smirk, openLaugh, oh, frown
-    teethScaleY: 0.6,
+    browPosY: [0.015, 0.015],
+    browRotZ: [-0.04, 0.04],
+    morphs: [0.85, 0, 0.06, 0, 0], // smile, smirk, openLaugh, oh, frown
+    teethScaleY: 0.72,
+    lowerTeethScaleY: 0,
     tongueScale: 0.4,
 
-    // Arms: shoulderRot [x,y,z], elbowRot [x,y,z], handRot [x,y,z], fingers [thumbZ, indexX, otherX]
-    // Note: on -Y hanging arms, armL outward is -Z, armR outward is +Z, forward is -X
-    armL: { shoulder: [-0.06, 0, -0.22], elbow: [-0.32, 0, 0.08], hand: [0, 0, 0], thumbZ: 0.55, indexCurl: 0.55, otherCurl: 0.65 },
-    armR: { shoulder: [-0.06, 0, 0.22], elbow: [-0.32, 0, -0.08], hand: [0, 0, 0], thumbZ: -0.55, indexCurl: 0.55, otherCurl: 0.65 },
+    // Arms (palm-forward +Z rest convention: thumb sits on outer side sign * +X, fingers curl -X into +Z palm)
+    armL: { shoulder: [-0.06, 0, -0.22], elbow: [-0.32, 0, 0.08], hand: [0, 1.05, 0], thumbZ: 0.72, thumbMidZ: -0.15, indexCurl: 0.45, otherCurl: 0.55 },
+    armR: { shoulder: [-0.06, 0, 0.22], elbow: [-0.32, 0, -0.08], hand: [0, -1.05, 0], thumbZ: 0.72, thumbMidZ: -0.15, indexCurl: 0.45, otherCurl: 0.55 },
 
     // Legs: hip [x,y,z], kneeX, ankle [x,y,z]
     legL: { hip: [-0.04, 0.06, -0.04], kneeX: 0.08, ankle: [-0.04, 0, 0.03] },
@@ -111,80 +126,98 @@ export function evaluateStatePose(state, t, options = {}) {
     p.legL = { hip: [-0.08 - bounce * 0.06, 0.10, -0.06], kneeX: 0.14 + bounce * 0.10, ankle: [-0.06 - bounce * 0.04, 0, 0.05] };
     p.legR = { hip: [-0.08 - bounce * 0.06, -0.10, 0.06], kneeX: 0.14 + bounce * 0.10, ankle: [-0.06 - bounce * 0.04, 0, -0.05] };
 
+    // Palms rotated inward toward hips, thumbs forward, relaxed soft fingers
     p.armL = {
       shoulder: [-0.08 + sway * 0.07, 0.05, -0.26 - breath * 0.03],
       elbow: [-0.42 + breath * 0.06, 0, 0.10],
-      hand: [0, 0.15, -0.08],
-      thumbZ: 0.65,
-      indexCurl: 0.45,
-      otherCurl: 0.55,
+      hand: [0, 1.15, 0.06],
+      thumbZ: 0.72,
+      thumbMidZ: -0.18,
+      indexCurl: 0.42,
+      otherCurl: 0.52,
     };
     p.armR = {
       shoulder: [-0.08 - sway * 0.07, -0.05, 0.26 + breath * 0.03],
       elbow: [-0.42 - breath * 0.06, 0, -0.10],
-      hand: [0, -0.15, 0.08],
-      thumbZ: -0.65,
-      indexCurl: 0.45,
-      otherCurl: 0.55,
+      hand: [0, -1.15, -0.06],
+      thumbZ: 0.72,
+      thumbMidZ: -0.18,
+      indexCurl: 0.42,
+      otherCurl: 0.52,
     };
 
-    p.morphs = [0.68, 0.25, 0.04, 0, 0];
-    p.browPosY = [0.015 + Math.sin(w * t * 0.5) * 0.012, 0.008];
-    p.browRotZ = [-0.05, 0.04];
-    p.upperLidL = -0.76;
-    p.upperLidR = -0.76;
-    p.teethScaleY = 0.72;
+    p.morphs = [0.88, 0, 0.08, 0, 0];
+    p.browPosY = [0.022 + Math.sin(w * t * 0.5) * 0.010, 0.022 + Math.sin(w * t * 0.5) * 0.010];
+    p.browRotZ = [-0.04, 0.04];
+    p.upperLidL = -0.80;
+    p.upperLidR = -0.80;
+    p.lowerLidL = 0.68;
+    p.lowerLidR = 0.68;
+    p.teethScaleY = 0.74;
+    p.lowerTeethScaleY = 0;
   } else if (state === 'heroBat') {
     const w = (Math.PI * 2) / 3.2;
     const breath = Math.sin(w * t);
     const micro = Math.sin(w * 2 * t);
 
-    // Leaning smoothly onto the bat on viewer's left (-X), right leg planted, left leg crossed casually!
-    p.pelvisPos = [-0.05, 0.81 + breath * 0.014, 0];
+    // Leaning smoothly onto the bat on viewer's left (-X), right leg planted, left leg crossed casually
+    p.pelvisPos = [-0.05, 0.84 + breath * 0.014, 0];
     p.pelvisRot = [0.02, -0.08, 0.05];
     p.torsoRot = [0.04 + breath * 0.015, 0.06, 0.07 + micro * 0.012];
     p.torsoScale = volumePreservingScale(0.99 + breath * 0.015);
 
-    // Right leg planted solidly
-    p.legR = { hip: [-0.04, -0.14, 0.10], kneeX: 0.08, ankle: [-0.04, 0, -0.08] };
-    // Left leg crossed casually in front of right leg
-    p.legL = { hip: [-0.32, 0.22, 0.34], kneeX: 0.50, ankle: [0.18, -0.06, -0.14] };
+    p.legR = { hip: [-0.06, -0.14, 0.08], kneeX: 0.12, ankle: [-0.06, 0, -0.08] };
+    p.legL = { hip: [-0.42, 0.24, 0.28], kneeX: 0.68, ankle: [-0.26, -0.06, -0.10] };
 
-    // Left arm (-X) swung outward & forearm resting smoothly on top of the bat knob
-    p.armL = {
-      shoulder: [-0.26, 0.14, -0.52 - breath * 0.02],
-      elbow: [-1.02, 0.08, 0.28],
-      hand: [0.42, 0.15, -0.22],
-      thumbZ: 0.45,
-      indexCurl: 0.55,
-      otherCurl: 0.65,
-    };
+    // Left arm (-X) rests cleanly on bat/prop when equipped, or rests naturally by hip when prop is hidden
+    p.armL = showBat
+      ? {
+          shoulder: [-0.52, 0.44, -0.78 - breath * 0.02],
+          elbow: [-1.18, 0.10, -0.22],
+          hand: [0.34, 0.12, 0.05],
+          thumbZ: 0.62,
+          thumbMidZ: -0.18,
+          indexCurl: 0.62,
+          otherCurl: 0.72,
+        }
+      : {
+          shoulder: [-0.08, 0.05, -0.28 - breath * 0.02],
+          elbow: [-0.46 + breath * 0.04, 0, 0.12],
+          hand: [0, 1.15, 0.06],
+          thumbZ: 0.72,
+          thumbMidZ: -0.18,
+          indexCurl: 0.42,
+          otherCurl: 0.52,
+        };
 
-    // Right arm (+X) raised outward with forearm angled up for a textbook upright Thumbs Up!
+    // Right arm (+X) raised into a clean, anatomically natural upright Thumbs-Up!
+    // Cumulative Z = 0.84 + 0.73 + 0.0 = 1.57 (90°): thumb (+X local) points straight UP (+Y world)!
     p.armR = {
-      shoulder: [-0.15, -0.15, 1.02 + breath * 0.03],
-      elbow: [-0.25, 0.10, 1.98],
-      hand: [0.0, -0.35, 1.52],
-      thumbZ: -1.52, // Thumb sits on top of inward-curled fist and points straight UP (+Y)!
-      indexCurl: 2.25,
-      otherCurl: 2.35,
+      shoulder: [0.22, -0.18, 0.84 + breath * 0.03],
+      elbow: [0.26, -0.30, 0.73],
+      hand: [0.0, -0.32, 0.0],
+      thumbZ: 1.48,
+      thumbMidZ: -0.06,
+      indexCurl: 2.15,
+      otherCurl: 2.25,
     };
 
-    // Confident smirk + raised left eyebrow (viewer's left)
-    p.morphs = [0.45, 0.75, 0.18, 0, 0];
-    p.browPosY = [0.052 + breath * 0.008, -0.012];
-    p.browRotZ = [-0.20, 0.12];
+    // Warm, happy, welcoming hero smile with bright friendly eyes
+    p.morphs = [0.92, 0.06, 0.12, 0, 0];
+    p.browPosY = [0.026 + breath * 0.008, 0.024 + breath * 0.008];
+    p.browRotZ = [-0.06, 0.05];
     p.upperLidL = -0.80;
-    p.upperLidR = -0.64; // slight cool squint on one eye!
-    p.lowerLidL = 0.68;
-    p.lowerLidR = 0.56;
-    p.teethScaleY = 0.85;
-    p.tongueScale = 0.75;
+    p.upperLidR = -0.79;
+    p.lowerLidL = 0.66;
+    p.lowerLidR = 0.66;
+    p.teethScaleY = 0.78;
+    p.lowerTeethScaleY = 0;
+    p.tongueScale = 0.45;
 
     if (showBat) {
       p.batMode = 'groundLean';
-      p.batPos = [-1.06, 1.44, 0.28];
-      p.batRot = [-0.04, 0.15, Math.PI - 0.10];
+      p.batPos = [-1.20, 1.484, 0.56];
+      p.batRot = [-0.05, 0.12, Math.PI - 0.12];
     }
   } else if (state === 'run') {
     const w = (Math.PI * 2) / 0.72;
@@ -211,30 +244,32 @@ export function evaluateStatePose(state, t, options = {}) {
       ankle: [-stride * 0.32 - liftR * 0.25, 0, 0],
     };
 
-    // Opposite arms pump energetically
     p.armL = {
       shoulder: [stride * 0.85, 0.1, -0.28],
       elbow: [-1.15 - stride * 0.25, 0, 0.08],
-      hand: [0, 0, 0],
-      thumbZ: 0.35,
-      indexCurl: 1.35,
-      otherCurl: 1.45,
+      hand: [0, 1.05, 0],
+      thumbZ: 0.55,
+      thumbMidZ: -0.55,
+      indexCurl: 1.55,
+      otherCurl: 1.65,
     };
     p.armR = {
       shoulder: [-stride * 0.85, -0.1, 0.28],
       elbow: [-1.15 + stride * 0.25, 0, -0.08],
-      hand: [0, 0, 0],
-      thumbZ: -0.35,
-      indexCurl: 1.35,
-      otherCurl: 1.45,
+      hand: [0, -1.05, 0],
+      thumbZ: 0.55,
+      thumbMidZ: -0.55,
+      indexCurl: 1.55,
+      otherCurl: 1.65,
     };
 
-    p.morphs = [0.85, 0, 0.25, 0, 0];
+    p.morphs = [0.85, 0, 0.20, 0, 0];
     p.browPosY = [0.02, 0.02];
-    p.browRotZ = [0.08, -0.08]; // focused athletic angle
-    p.teethScaleY = 0.85;
+    p.browRotZ = [0.05, -0.05];
+    p.teethScaleY = 0.78;
+    p.lowerTeethScaleY = 0;
   } else if (state === 'jump') {
-    const u = (t % 1.25) / 1.25; // 0..1
+    const u = (t % 1.25) / 1.25;
     let py = 0.84;
     let crouch = 0;
     let air = 0;
@@ -242,14 +277,12 @@ export function evaluateStatePose(state, t, options = {}) {
     let pitch = 0;
 
     if (u < 0.22) {
-      // Phase 1: Anticipation crouch (volume-preserving squash)
       const k = Math.sin((u / 0.22) * Math.PI * 0.5);
       crouch = k;
       py = 0.84 - k * 0.21;
       sy = 1 - k * 0.17;
       pitch = k * 0.20;
     } else if (u < 0.36) {
-      // Phase 2: Explosive launch upward (vertical stretch)
       const k = (u - 0.22) / 0.14;
       const arc = (u - 0.22) / 0.52;
       air = Math.sin(arc * Math.PI);
@@ -258,7 +291,6 @@ export function evaluateStatePose(state, t, options = {}) {
       sy = 1 + launchStretch * 0.16;
       pitch = -0.14 * launchStretch;
     } else if (u < 0.60) {
-      // Phase 3: Apex hang-time (graceful float near peak)
       const arc = (u - 0.22) / 0.52;
       air = Math.sin(arc * Math.PI);
       py = 0.84 + air * 0.94;
@@ -266,7 +298,6 @@ export function evaluateStatePose(state, t, options = {}) {
       sy = 1 + Math.max(0, apexRelax) * 0.035;
       pitch = -0.06 * air;
     } else if (u < 0.74) {
-      // Phase 3b: Descent stretch into ground contact
       const arc = (u - 0.22) / 0.52;
       air = Math.sin(arc * Math.PI);
       const d = (u - 0.60) / 0.14;
@@ -274,7 +305,6 @@ export function evaluateStatePose(state, t, options = {}) {
       sy = 1 + Math.sin(d * Math.PI * 0.8) * 0.11;
       pitch = 0.08 * d;
     } else {
-      // Phase 4: Cushioned landing impact squash & elastic rebound
       const l = (u - 0.74) / 0.26;
       const impact = Math.sin(Math.min(1, l * 1.35) * Math.PI) * Math.exp(-l * 1.4);
       crouch = impact * 0.95;
@@ -301,28 +331,31 @@ export function evaluateStatePose(state, t, options = {}) {
     };
 
     p.armL = {
-      shoulder: [crouch * 0.45 - air * 1.45, 0, -0.28 - air * 0.65],
-      elbow: [-0.45 - air * 0.35, 0, 0],
-      hand: [0, 0, 0],
-      thumbZ: 0.4,
-      indexCurl: 0.25,
-      otherCurl: 0.35,
+      shoulder: [crouch * 0.45 + air * 0.35, 0, -0.35 - air * 1.65],
+      elbow: [-0.35 + air * 0.15, 0, -air * 0.35],
+      hand: [0, 0.45, 0],
+      thumbZ: 0.78,
+      thumbMidZ: -0.10,
+      indexCurl: 0.20,
+      otherCurl: 0.28,
     };
     p.armR = {
-      shoulder: [crouch * 0.45 - air * 1.45, 0, 0.28 + air * 0.65],
-      elbow: [-0.45 - air * 0.35, 0, 0],
-      hand: [0, 0, 0],
-      thumbZ: -0.4,
-      indexCurl: 0.25,
-      otherCurl: 0.35,
+      shoulder: [crouch * 0.45 + air * 0.35, 0, 0.35 + air * 1.65],
+      elbow: [-0.35 + air * 0.15, 0, air * 0.35],
+      hand: [0, -0.45, 0],
+      thumbZ: 0.78,
+      thumbMidZ: -0.10,
+      indexCurl: 0.20,
+      otherCurl: 0.28,
     };
 
-    p.morphs = [0.65, 0, air * 0.7, crouch * 0.35, 0];
-    p.upperLidL = -0.85 - air * 0.12;
-    p.upperLidR = -0.85 - air * 0.12;
-    p.browPosY = [air * 0.055, air * 0.055];
-    p.teethScaleY = 0.85;
-    p.tongueScale = 0.7;
+    p.morphs = [0.75, 0, air * 0.55, crouch * 0.35, 0];
+    p.upperLidL = -0.82 - air * 0.05;
+    p.upperLidR = -0.82 - air * 0.05;
+    p.browPosY = [air * 0.045, air * 0.045];
+    p.teethScaleY = 0.80;
+    p.lowerTeethScaleY = 0;
+    p.tongueScale = 0.65;
   } else if (state === 'win') {
     const w = (Math.PI * 2) / 0.75;
     const hop = Math.abs(Math.sin(w * t));
@@ -346,32 +379,35 @@ export function evaluateStatePose(state, t, options = {}) {
       ankle: [-0.12 + Math.max(0, -alt) * 0.2, 0, 0],
     };
 
-    // Alternating celebratory fist pumps!
+    // Joyful raised victory fist pumps in V!
     p.armL = {
-      shoulder: [-1.25 + alt * 0.35, 0.15, -0.68],
-      elbow: [-0.85 + alt * 0.35, 0, 0.15],
-      hand: [0, 0.4, 0],
-      thumbZ: 0.45,
-      indexCurl: 1.5,
-      otherCurl: 1.6,
+      shoulder: [0.30, 0.15, -1.95 - alt * 0.24],
+      elbow: [0.22, 0.15, -0.45 + alt * 0.20],
+      hand: [0, 0.45, 0],
+      thumbZ: 0.65,
+      thumbMidZ: -0.55,
+      indexCurl: 1.75,
+      otherCurl: 1.85,
     };
     p.armR = {
-      shoulder: [-1.25 - alt * 0.35, -0.15, 0.68],
-      elbow: [-0.85 - alt * 0.35, 0, -0.15],
-      hand: [0, -0.4, 0],
-      thumbZ: -0.45,
-      indexCurl: 1.5,
-      otherCurl: 1.6,
+      shoulder: [0.30, -0.15, 1.95 - alt * 0.24],
+      elbow: [0.22, -0.15, 0.45 + alt * 0.20],
+      hand: [0, -0.45, 0],
+      thumbZ: 0.65,
+      thumbMidZ: -0.55,
+      indexCurl: 1.75,
+      otherCurl: 1.85,
     };
 
-    p.morphs = [0.75, 0, 0.8, 0, 0];
-    p.browPosY = [0.045, 0.045];
-    p.upperLidL = -0.82;
-    p.upperLidR = -0.82;
-    p.lowerLidL = 0.50;
-    p.lowerLidR = 0.50;
-    p.teethScaleY = 1.0;
-    p.tongueScale = 0.9;
+    p.morphs = [0.85, 0, 0.65, 0, 0];
+    p.browPosY = [0.04, 0.04];
+    p.upperLidL = -0.80;
+    p.upperLidR = -0.80;
+    p.lowerLidL = 0.52;
+    p.lowerLidR = 0.52;
+    p.teethScaleY = 0.88;
+    p.lowerTeethScaleY = 0;
+    p.tongueScale = 0.82;
   } else if (state === 'swing') {
     const u = (t % 1.6) / 1.6;
     let twist = 0;
@@ -379,20 +415,17 @@ export function evaluateStatePose(state, t, options = {}) {
     let lean = 0;
 
     if (u < 0.35) {
-      // Coil back
       const k = Math.sin((u / 0.35) * Math.PI * 0.5);
       twist = -0.75 * k;
       armSwing = -0.7 * k;
       lean = 0.08 * k;
     } else if (u < 0.56) {
-      // Explosive swing whip!
       const k = (u - 0.35) / 0.21;
       const ease = 1 - Math.pow(1 - k, 3);
       twist = -0.75 + 1.65 * ease;
       armSwing = -0.7 + 1.95 * ease;
       lean = 0.08 - 0.24 * ease;
     } else {
-      // Follow-through hold & return
       const k = (u - 0.56) / 0.44;
       const easeOut = Math.pow(k, 2);
       twist = 0.90 * (1 - easeOut);
@@ -411,25 +444,28 @@ export function evaluateStatePose(state, t, options = {}) {
       shoulder: [-0.65, -0.35 + armSwing * 0.75, 0.55],
       elbow: [-0.95 + Math.abs(armSwing) * 0.25, 0.3, -0.2],
       hand: [0.35, -0.3, -0.3],
-      thumbZ: -0.45,
-      indexCurl: 1.5,
-      otherCurl: 1.6,
+      thumbZ: 0.65,
+      thumbMidZ: -0.50,
+      indexCurl: 1.75,
+      otherCurl: 1.85,
     };
     p.armL = {
       shoulder: [-0.52, 0.4 + armSwing * 0.55, -0.42],
       elbow: [-0.88, -0.25, 0.2],
       hand: [0.1, 0.2, 0],
-      thumbZ: 0.45,
-      indexCurl: 1.35,
-      otherCurl: 1.45,
+      thumbZ: 0.65,
+      thumbMidZ: -0.45,
+      indexCurl: 1.55,
+      otherCurl: 1.65,
     };
 
     if (showBat) {
       p.batMode = 'handR';
     }
-    p.morphs = [0.4, 0.6, u > 0.36 && u < 0.7 ? 0.5 : 0, 0, 0];
-    p.browRotZ = [0.16, -0.16];
-    p.teethScaleY = 0.9;
+    p.morphs = [0.75, 0.25, u > 0.36 && u < 0.7 ? 0.45 : 0, 0, 0];
+    p.browRotZ = [0.10, -0.10];
+    p.teethScaleY = 0.82;
+    p.lowerTeethScaleY = 0;
   } else if (state === 'celebrate') {
     const w = (Math.PI * 2) / 0.75;
     const bounce = Math.abs(Math.sin(w * t));
@@ -454,31 +490,34 @@ export function evaluateStatePose(state, t, options = {}) {
     };
 
     p.armL = {
-      shoulder: [-1.42 + Math.sin(w * t) * 0.24, 0.22, -0.78 - bounce * 0.18],
-      elbow: [-0.72 + Math.cos(w * t) * 0.25, 0, 0.18],
-      hand: [0, 0.25, -0.12],
-      thumbZ: 0.45,
-      indexCurl: 1.45,
-      otherCurl: 1.55,
+      shoulder: [0.34, 0.18, -2.08 - bounce * 0.18],
+      elbow: [0.18, 0.12, -0.42 + Math.cos(w * t) * 0.18],
+      hand: [0, 0.35, 0],
+      thumbZ: 0.65,
+      thumbMidZ: -0.52,
+      indexCurl: 1.65,
+      otherCurl: 1.75,
     };
     p.armR = {
-      shoulder: [-1.42 - Math.sin(w * t) * 0.24, -0.22, 0.78 + bounce * 0.18],
-      elbow: [-0.72 - Math.cos(w * t) * 0.25, 0, -0.18],
-      hand: [0, -0.25, 0.12],
-      thumbZ: -0.45,
-      indexCurl: 1.45,
-      otherCurl: 1.55,
+      shoulder: [0.34, -0.18, 2.08 + bounce * 0.18],
+      elbow: [0.18, -0.12, 0.42 - Math.cos(w * t) * 0.18],
+      hand: [0, -0.35, 0],
+      thumbZ: 0.65,
+      thumbMidZ: -0.52,
+      indexCurl: 1.65,
+      otherCurl: 1.75,
     };
 
-    p.morphs = [0.85, 0, 0.85, 0, 0];
-    p.browPosY = [0.052, 0.052];
-    p.browRotZ = [-0.10, 0.10];
-    p.upperLidL = -0.84;
-    p.upperLidR = -0.84;
-    p.lowerLidL = 0.46;
-    p.lowerLidR = 0.46;
-    p.teethScaleY = 1.02;
-    p.tongueScale = 0.92;
+    p.morphs = [0.90, 0, 0.72, 0, 0];
+    p.browPosY = [0.045, 0.045];
+    p.browRotZ = [-0.08, 0.08];
+    p.upperLidL = -0.82;
+    p.upperLidR = -0.82;
+    p.lowerLidL = 0.50;
+    p.lowerLidR = 0.50;
+    p.teethScaleY = 0.90;
+    p.lowerTeethScaleY = 0;
+    p.tongueScale = 0.85;
   } else if (state === 'talk') {
     const w = (Math.PI * 2) / 2.2;
     const gesture = Math.sin(w * t);
@@ -498,25 +537,28 @@ export function evaluateStatePose(state, t, options = {}) {
     p.armL = {
       shoulder: [-0.26 + gesture * 0.14, 0.12, -0.34],
       elbow: [-0.88 - gesture * 0.18, -0.15, 0.18],
-      hand: [-0.22, 0.32, 0.08],
-      thumbZ: 0.45,
+      hand: [-0.22, 0.45, 0.08],
+      thumbZ: 0.65,
+      thumbMidZ: -0.15,
       indexCurl: 0.25,
       otherCurl: 0.35,
     };
     p.armR = {
       shoulder: [-0.34 - gesture * 0.16, -0.15, 0.38],
       elbow: [-0.94 + gesture * 0.18, 0.2, -0.22],
-      hand: [-0.25, -0.38, -0.1],
-      thumbZ: -0.45,
+      hand: [-0.25, -0.45, -0.1],
+      thumbZ: 0.65,
+      thumbMidZ: -0.15,
       indexCurl: 0.22,
       otherCurl: 0.30,
     };
 
-    p.morphs = [0.55 - mouthOpen * 0.25, 0.15, mouthOpen * 0.72, syllableB * 0.32, 0];
-    p.browPosY = [0.025 + syllableA * 0.024, 0.022 + syllableB * 0.02];
-    p.browRotZ = [-0.06, 0.06];
-    p.teethScaleY = 0.65 + mouthOpen * 0.35;
-    p.tongueScale = 0.35 + mouthOpen * 0.65;
+    p.morphs = [0.68 - mouthOpen * 0.20, 0.08, mouthOpen * 0.65, syllableB * 0.28, 0];
+    p.browPosY = [0.024 + syllableA * 0.020, 0.022 + syllableB * 0.018];
+    p.browRotZ = [-0.05, 0.05];
+    p.teethScaleY = 0.65 + mouthOpen * 0.25;
+    p.lowerTeethScaleY = 0;
+    p.tongueScale = 0.35 + mouthOpen * 0.55;
   } else if (state === 'wave') {
     const w = (Math.PI * 2) / 2.0;
     const waveOsc = Math.sin(w * 2 * t);
@@ -528,30 +570,35 @@ export function evaluateStatePose(state, t, options = {}) {
     p.legL = { hip: [-0.08, 0.10, -0.06], kneeX: 0.12, ankle: [-0.04, 0, 0.04] };
     p.legR = { hip: [-0.08, -0.10, 0.06], kneeX: 0.12, ankle: [-0.04, 0, -0.04] };
 
-    // Left arm relaxed on hip/side
+    // Left arm relaxed by hip
     p.armL = {
       shoulder: [0.12, 0, -0.32],
       elbow: [-0.55, 0, 0.25],
-      hand: [0, 0, 0],
-      thumbZ: 0.5,
+      hand: [0, 1.05, 0],
+      thumbZ: 0.68,
+      thumbMidZ: -0.15,
       indexCurl: 0.45,
       otherCurl: 0.55,
     };
-    // Right arm waving enthusiastically with open hand!
+    // Right arm raised cleanly waving open palm toward camera!
     p.armR = {
-      shoulder: [-1.05, 0.15, 0.98 + waveOsc * 0.22],
-      elbow: [-0.85, -0.2, -0.25 - waveOsc * 0.32],
-      hand: [0, -0.25, -waveOsc * 0.28],
-      thumbZ: -0.35,
+      shoulder: [0.32, 0.08, 2.05 + waveOsc * 0.18],
+      elbow: [0.14, -0.12, 0.62 + waveOsc * 0.26],
+      hand: [0.05, 0.10, -0.15 - waveOsc * 0.24],
+      thumbZ: 0.72,
+      thumbMidZ: -0.08,
       indexCurl: 0.06,
       otherCurl: 0.08,
     };
 
-    p.morphs = [0.95, 0, 0.25, 0, 0];
-    p.browPosY = [0.03, 0.03];
-    p.lowerLidL = 0.55;
-    p.lowerLidR = 0.55;
-    p.teethScaleY = 0.95;
+    p.morphs = [0.95, 0, 0.18, 0, 0];
+    p.browPosY = [0.028, 0.028];
+    p.upperLidL = -0.80;
+    p.upperLidR = -0.80;
+    p.lowerLidL = 0.56;
+    p.lowerLidR = 0.56;
+    p.teethScaleY = 0.85;
+    p.lowerTeethScaleY = 0;
   } else if (state === 'laugh') {
     const w = (Math.PI * 2) / 0.4;
     const chuckle = Math.sin(w * t);
@@ -567,30 +614,32 @@ export function evaluateStatePose(state, t, options = {}) {
     p.armL = {
       shoulder: [-0.35 + chuckle * 0.08, 0.25, -0.38],
       elbow: [-1.15, -0.25, 0.3],
-      hand: [0, 0, 0],
-      thumbZ: 0.5,
-      indexCurl: 0.9,
-      otherCurl: 1.0,
+      hand: [0, 0.85, 0],
+      thumbZ: 0.62,
+      thumbMidZ: -0.25,
+      indexCurl: 0.85,
+      otherCurl: 0.95,
     };
     p.armR = {
       shoulder: [-0.35 - chuckle * 0.08, -0.25, 0.38],
       elbow: [-1.15, 0.25, -0.3],
-      hand: [0, 0, 0],
-      thumbZ: -0.5,
-      indexCurl: 0.9,
-      otherCurl: 1.0,
+      hand: [0, -0.85, 0],
+      thumbZ: 0.62,
+      thumbMidZ: -0.25,
+      indexCurl: 0.85,
+      otherCurl: 0.95,
     };
 
-    // Happy squinted crescent eyes + big open laugh!
     p.upperLidL = -0.28;
     p.upperLidR = -0.28;
     p.lowerLidL = 0.24;
     p.lowerLidR = 0.24;
-    p.browPosY = [0.04, 0.04];
-    p.browRotZ = [-0.12, 0.12];
-    p.morphs = [0.35, 0, 0.95 + chuckle * 0.12, 0, 0];
-    p.teethScaleY = 1.05;
-    p.tongueScale = 1.05;
+    p.browPosY = [0.038, 0.038];
+    p.browRotZ = [-0.10, 0.10];
+    p.morphs = [0.40, 0, 0.92 + chuckle * 0.10, 0, 0];
+    p.teethScaleY = 0.92;
+    p.lowerTeethScaleY = 0;
+    p.tongueScale = 0.95;
   } else if (state === 'skeptical') {
     const w = (Math.PI * 2) / 2.8;
     const shift = Math.sin(w * t);
@@ -602,12 +651,12 @@ export function evaluateStatePose(state, t, options = {}) {
     p.legL = { hip: [-0.12, 0.15, -0.12], kneeX: 0.20, ankle: [-0.08, 0, 0.08] };
     p.legR = { hip: [-0.06, -0.08, 0.02], kneeX: 0.08, ankle: [-0.02, 0, 0] };
 
-    // Left hand on hip, right hand raised slightly palm-up ("seriously?")
     p.armL = {
       shoulder: [0.15, 0.15, -0.48],
       elbow: [-1.05, 0, 0.68],
       hand: [0, 0.3, 0.2],
-      thumbZ: 0.55,
+      thumbZ: 0.65,
+      thumbMidZ: -0.20,
       indexCurl: 0.7,
       otherCurl: 0.85,
     };
@@ -615,21 +664,22 @@ export function evaluateStatePose(state, t, options = {}) {
       shoulder: [-0.38, -0.15, 0.48],
       elbow: [-1.05, 0.25, -0.2 - shift * 0.08],
       hand: [-0.35, -0.55, 0.2],
-      thumbZ: -0.35,
+      thumbZ: 0.65,
+      thumbMidZ: -0.10,
       indexCurl: 0.2,
       otherCurl: 0.25,
     };
 
-    // High schooler "bruh" face: half-lidded eyes + one brow raised + side smirk
-    p.upperLidL = -0.42;
-    p.upperLidR = -0.30;
-    p.lowerLidL = 0.52;
-    p.lowerLidR = 0.45;
-    p.browPosY = [0.065, -0.025];
-    p.browRotZ = [-0.20, 0.22];
-    p.eyeGaze = [0.22 + shift * 0.06, 0.06];
-    p.morphs = [0.05, 0.90, 0, 0, 0.15];
+    p.upperLidL = -0.44;
+    p.upperLidR = -0.34;
+    p.lowerLidL = 0.54;
+    p.lowerLidR = 0.48;
+    p.browPosY = [0.055, -0.015];
+    p.browRotZ = [-0.16, 0.16];
+    p.eyeGaze = [0.20 + shift * 0.06, 0.05];
+    p.morphs = [0.15, 0.82, 0, 0, 0.10];
     p.teethScaleY = 0.15;
+    p.lowerTeethScaleY = 0;
   } else if (state === 'oops') {
     const w = (Math.PI * 2) / 1.4;
     const shake = Math.sin(w * 2 * t) * Math.exp(-((t % 1.4) * 1.4));
@@ -644,29 +694,244 @@ export function evaluateStatePose(state, t, options = {}) {
     p.armL = {
       shoulder: [-0.55, 0.25, -0.58],
       elbow: [-1.15, -0.25, 0.25],
-      hand: [-0.25, -0.4, 0],
-      thumbZ: 0.4,
+      hand: [-0.25, 0.4, 0],
+      thumbZ: 0.70,
+      thumbMidZ: -0.12,
       indexCurl: 0.25,
       otherCurl: 0.35,
     };
     p.armR = {
       shoulder: [-0.55, -0.25, 0.58],
       elbow: [-1.15, 0.25, -0.25],
-      hand: [-0.25, 0.4, 0],
-      thumbZ: -0.4,
+      hand: [-0.25, -0.4, 0],
+      thumbZ: 0.70,
+      thumbMidZ: -0.12,
       indexCurl: 0.25,
       otherCurl: 0.35,
     };
 
-    // Asymmetric wince!
-    p.upperLidL = -0.25;
-    p.upperLidR = -0.68;
-    p.lowerLidL = 0.32;
+    p.upperLidL = -0.32;
+    p.upperLidR = -0.70;
+    p.lowerLidL = 0.36;
     p.lowerLidR = 0.65;
-    p.browPosY = [-0.015, 0.035];
-    p.browRotZ = [0.24, -0.18];
-    p.morphs = [0, 0, 0, 0.45, 0.65];
+    p.browPosY = [-0.01, 0.03];
+    p.browRotZ = [0.20, -0.16];
+    p.morphs = [0, 0, 0, 0.45, 0.55];
     p.teethScaleY = 0.45;
+    p.lowerTeethScaleY = 0;
+  } else if (state === 'walk') {
+    const w = (Math.PI * 2) / 0.96;
+    const phase = w * t;
+    const stride = Math.sin(phase);
+    const bob = Math.abs(Math.cos(phase));
+    const liftL = Math.max(0, Math.sin(phase));
+    const liftR = Math.max(0, -Math.sin(phase));
+
+    p.pelvisPos = [0, 0.82 + bob * 0.055, 0];
+    p.pelvisRot = [0.04, stride * 0.11, stride * 0.04];
+    p.torsoRot = [0.07, -stride * 0.09, -stride * 0.04];
+    p.torsoScale = volumePreservingScale(1 + bob * 0.025);
+    p.capOffsetRot = [-0.03 + bob * 0.04, 0, 0];
+
+    p.legL = {
+      hip: [-stride * 0.46 - 0.08, 0.06, -0.04],
+      kneeX: 0.14 + liftL * 0.58 + (stride < 0 ? 0.16 : 0),
+      ankle: [stride * 0.22 - liftL * 0.16, 0, 0],
+    };
+    p.legR = {
+      hip: [stride * 0.46 - 0.08, -0.06, 0.04],
+      kneeX: 0.14 + liftR * 0.58 + (stride > 0 ? 0.16 : 0),
+      ankle: [-stride * 0.22 - liftR * 0.16, 0, 0],
+    };
+
+    p.armL = {
+      shoulder: [stride * 0.48 - 0.06, 0.04, -0.24],
+      elbow: [-0.52 - stride * 0.16, 0, 0.08],
+      hand: [0, 1.05, 0],
+      thumbZ: 0.68,
+      thumbMidZ: -0.15,
+      indexCurl: 0.55,
+      otherCurl: 0.65,
+    };
+    p.armR = {
+      shoulder: [-stride * 0.48 - 0.06, -0.04, 0.24],
+      elbow: [-0.52 + stride * 0.16, 0, -0.08],
+      hand: [0, -1.05, 0],
+      thumbZ: 0.68,
+      thumbMidZ: -0.15,
+      indexCurl: 0.55,
+      otherCurl: 0.65,
+    };
+
+    p.morphs = [0.88, 0, 0.12, 0, 0];
+    p.browPosY = [0.022, 0.022];
+    p.teethScaleY = 0.76;
+    p.lowerTeethScaleY = 0;
+  } else if (state === 'flip' || state === 'backflip') {
+    const dir = state === 'backflip' ? -1 : 1;
+    const dur = 1.35;
+    const u = (t % dur) / dur;
+    let py = 0.84;
+    let flipRot = 0;
+    let tuck = 0;
+    let crouch = 0;
+    let sy = 1;
+    let armThrow = 0;
+
+    if (u < 0.18) {
+      const k = Math.sin((u / 0.18) * Math.PI * 0.5);
+      crouch = k;
+      py = 0.84 - k * 0.22;
+      sy = 1 - k * 0.18;
+      armThrow = -0.65 * k;
+    } else if (u < 0.78) {
+      const f = (u - 0.18) / 0.60;
+      const air = Math.sin(f * Math.PI);
+      py = 0.84 + air * 1.32;
+      // Smooth tucked somersault ease
+      const rotEase = f < 0.5
+        ? 4 * f * f * f
+        : 1 - Math.pow(-2 * f + 2, 3) * 0.5;
+      flipRot = dir * rotEase * Math.PI * 2;
+      tuck = Math.sin(f * Math.PI);
+      sy = 1 + (1 - tuck) * 0.14 - tuck * 0.06;
+      armThrow = 1.15 * (1 - tuck) - 0.3 * tuck;
+    } else if (u < 0.91) {
+      const l = (u - 0.78) / 0.13;
+      const impact = Math.sin(l * Math.PI);
+      flipRot = dir * Math.PI * 2;
+      crouch = impact * 0.9;
+      py = 0.84 - impact * 0.20;
+      sy = 1 - impact * 0.18;
+      armThrow = 0.4 * impact;
+    } else {
+      flipRot = dir * Math.PI * 2;
+    }
+
+    p.pelvisPos = [0, py, 0];
+    p.pelvisRot = [flipRot, 0, 0];
+    p.torsoScale = volumePreservingScale(sy);
+    p.torsoRot = [dir * tuck * 0.16, 0, 0];
+    p.capOffsetY = tuck * 0.03;
+    p.capOffsetRot = [-tuck * 0.12, 0, 0];
+
+    p.legL = {
+      hip: [-crouch * 0.65 - tuck * 0.95, 0.08, -0.06],
+      kneeX: crouch * 1.15 + tuck * 1.48,
+      ankle: [-crouch * 0.45 + tuck * 0.42, 0, 0],
+    };
+    p.legR = {
+      hip: [-crouch * 0.65 - tuck * 0.95, -0.08, 0.06],
+      kneeX: crouch * 1.15 + tuck * 1.48,
+      ankle: [-crouch * 0.45 + tuck * 0.42, 0, 0],
+    };
+
+    p.armL = {
+      shoulder: [-tuck * 0.85 - armThrow * 0.55, 0.15, -0.35 - Math.max(0, armThrow) * 1.25],
+      elbow: [-0.45 - tuck * 0.95, 0, 0.15],
+      hand: [0, 0.65, 0],
+      thumbZ: 0.72,
+      thumbMidZ: -0.25,
+      indexCurl: 0.7 + tuck * 0.8,
+      otherCurl: 0.8 + tuck * 0.8,
+    };
+    p.armR = {
+      shoulder: [-tuck * 0.85 - armThrow * 0.55, -0.15, 0.35 + Math.max(0, armThrow) * 1.25],
+      elbow: [-0.45 - tuck * 0.95, 0, -0.15],
+      hand: [0, -0.65, 0],
+      thumbZ: 0.72,
+      thumbMidZ: -0.25,
+      indexCurl: 0.7 + tuck * 0.8,
+      otherCurl: 0.8 + tuck * 0.8,
+    };
+
+    p.morphs = [0.65, 0, 0.55 + tuck * 0.35, tuck * 0.25, 0];
+    p.browPosY = [0.045, 0.045];
+    p.upperLidL = -0.84;
+    p.upperLidR = -0.84;
+    p.teethScaleY = 0.85;
+    p.lowerTeethScaleY = 0;
+    p.tongueScale = 0.75;
+  } else if (state === 'spin') {
+    const dur = 1.05;
+    const u = (t % dur) / dur;
+    const hop = u > 0.14 && u < 0.86 ? Math.sin(((u - 0.14) / 0.72) * Math.PI) : 0;
+    const spinEase = u < 0.12
+      ? 0
+      : u > 0.88
+        ? 1
+        : 0.5 - 0.5 * Math.cos(((u - 0.12) / 0.76) * Math.PI);
+
+    p.pelvisPos = [0, 0.84 + hop * 0.44 - (u < 0.12 ? (u / 0.12) * 0.10 : 0), 0];
+    p.pelvisRot = [0, spinEase * Math.PI * 2, 0];
+    p.torsoScale = volumePreservingScale(1 + hop * 0.09);
+    p.capOffsetRot = [0, -hop * 0.15, 0];
+
+    p.legL = { hip: [-0.14 - hop * 0.32, 0.10, -0.08], kneeX: 0.26 + hop * 0.52, ankle: [-0.12 + hop * 0.18, 0, 0] };
+    p.legR = { hip: [-0.14 - hop * 0.22, -0.10, 0.08], kneeX: 0.26 + hop * 0.38, ankle: [-0.12 + hop * 0.18, 0, 0] };
+
+    p.armL = {
+      shoulder: [-0.15, 0.2, -0.65 - hop * 0.85],
+      elbow: [-0.55, 0, 0.2],
+      hand: [0, 0.55, 0],
+      thumbZ: 0.72,
+      thumbMidZ: -0.15,
+      indexCurl: 0.25,
+      otherCurl: 0.32,
+    };
+    p.armR = {
+      shoulder: [-0.15, -0.2, 0.65 + hop * 0.85],
+      elbow: [-0.55, 0, -0.2],
+      hand: [0, -0.55, 0],
+      thumbZ: 0.72,
+      thumbMidZ: -0.15,
+      indexCurl: 0.25,
+      otherCurl: 0.32,
+    };
+
+    p.morphs = [0.92, 0, 0.45, 0, 0];
+    p.browPosY = [0.04, 0.04];
+    p.teethScaleY = 0.84;
+    p.lowerTeethScaleY = 0;
+    p.tongueScale = 0.65;
+  } else if (state === 'slide') {
+    const w = (Math.PI * 2) / 0.95;
+    const pulse = Math.sin(w * t) * 0.04;
+
+    p.pelvisPos = [0, 0.46 + pulse * 0.25, 0.04];
+    p.pelvisRot = [0.42, 0.18, -0.05];
+    p.torsoRot = [0.22 + pulse, -0.14, 0.05];
+    p.torsoScale = volumePreservingScale(0.84);
+    p.capOffsetY = -0.02;
+    p.capOffsetRot = [-0.18, 0, 0];
+
+    p.legL = { hip: [-1.15, 0.16, -0.12], kneeX: 1.48, ankle: [-0.30, 0, 0.06] };
+    p.legR = { hip: [-0.95, -0.14, 0.10], kneeX: 0.35, ankle: [0.45, 0, -0.06] };
+
+    p.armL = {
+      shoulder: [0.38, 0.25, -0.75],
+      elbow: [-0.85, 0, 0.22],
+      hand: [0, 0.65, 0],
+      thumbZ: 0.68,
+      thumbMidZ: -0.25,
+      indexCurl: 1.1,
+      otherCurl: 1.2,
+    };
+    p.armR = {
+      shoulder: [-0.38, -0.25, 0.68],
+      elbow: [-0.95, 0.2, -0.18],
+      hand: [0, -0.65, 0],
+      thumbZ: 0.68,
+      thumbMidZ: -0.25,
+      indexCurl: 1.1,
+      otherCurl: 1.2,
+    };
+
+    p.morphs = [0.55, 0.45, 0.18, 0, 0];
+    p.browPosY = [0.01, 0.01];
+    p.browRotZ = [0.10, -0.10];
+    p.teethScaleY = 0.72;
+    p.lowerTeethScaleY = 0;
   }
 
   return p;
@@ -698,8 +963,8 @@ export function applyPoseToRig(rig, pose) {
   rig.eyeR.upperLid.rotation.x = pose.upperLidR;
   rig.eyeL.lowerLid.rotation.x = pose.lowerLidL;
   rig.eyeR.lowerLid.rotation.x = pose.lowerLidR;
-  rig.eyeL.browPivot.position.y = 0.195 + pose.browPosY[0];
-  rig.eyeR.browPivot.position.y = 0.195 + pose.browPosY[1];
+  rig.eyeL.browPivot.position.y = 0.20 + pose.browPosY[0];
+  rig.eyeR.browPivot.position.y = 0.20 + pose.browPosY[1];
   rig.eyeL.browPivot.rotation.z = pose.browRotZ[0];
   rig.eyeR.browPivot.rotation.z = pose.browRotZ[1];
 
@@ -709,24 +974,30 @@ export function applyPoseToRig(rig, pose) {
   }
   rig.teeth.scale.set(1, Math.max(0.01, pose.teethScaleY), 1);
   rig.teeth.visible = pose.teethScaleY > 0.08;
+  if (rig.lowerTeeth) {
+    const ltScale = pose.lowerTeethScaleY ?? 0;
+    rig.lowerTeeth.scale.set(1, Math.max(0.01, ltScale), 1);
+    rig.lowerTeeth.visible = ltScale > 0.08;
+  }
   rig.tongue.scale.setScalar(Math.max(0.01, pose.tongueScale));
   rig.tongue.visible = pose.tongueScale > 0.15;
 
-  // Arms
-  const applyArm = (arm, a) => {
+  // Arms (anatomical palm-forward +Z: thumb sits on outer side sign * +X, fingers curl -X into palm)
+  const applyArm = (arm, a, sign) => {
     arm.shoulder.rotation.set(...a.shoulder);
     arm.elbow.rotation.set(...a.elbow);
     arm.hand.rotation.set(...a.hand);
-    arm.thumb.basePivot.rotation.z = a.thumbZ;
+    arm.thumb.basePivot.rotation.z = sign * a.thumbZ;
+    arm.thumb.midPivot.rotation.z = sign * (a.thumbMidZ ?? -0.15);
     arm.indexFinger.basePivot.rotation.x = -a.indexCurl * 0.55;
-    arm.indexFinger.midPivot.rotation.x = -a.indexCurl * 0.6;
+    arm.indexFinger.midPivot.rotation.x = -a.indexCurl * 0.65;
     arm.otherFingers.rotation.x = -a.otherCurl * 0.55;
     for (const tip of arm.otherFingerTips) {
       tip.rotation.x = -a.otherCurl * 0.65;
     }
   };
-  applyArm(rig.armL, pose.armL);
-  applyArm(rig.armR, pose.armR);
+  applyArm(rig.armL, pose.armL, -1);
+  applyArm(rig.armR, pose.armR, 1);
 
   // Legs
   const applyLeg = (leg, l) => {
@@ -745,8 +1016,8 @@ export function applyPoseToRig(rig, pose) {
     if (rig.bat.parent !== rig.armR.hand) {
       rig.armR.hand.add(rig.bat);
     }
-    rig.bat.position.set(0, -0.09, 0.03);
-    rig.bat.rotation.set(-Math.PI * 0.46, 0, -0.15);
+    rig.bat.position.set(0, -0.09, 0.04);
+    rig.bat.rotation.set(-Math.PI * 0.46, 0, -0.08);
   } else {
     rig.bat.visible = true;
     if (rig.bat.parent !== rig.batWorldPivot) {
@@ -787,39 +1058,81 @@ export class MiliAnimator {
     // Interactive poke squash impulse
     this.pokeImpulse = 0;
 
-    // Secondary spring state for cap, squash-stretch, suspenders & tzitzis follow-through
+    // Secondary spring state for cap, squash-stretch & tzitzis follow-through
     this.capSpringVel = 0;
     this.capSpringY = 0;
     this.prevTorsoY = 0.84;
-    this.prevVelY = 0;
     this.prevPelvisX = 0;
     this.tzitzisSwayX = 0;
     this.tzitzisSwayZ = 0;
     this.tzitzisVelX = 0;
     this.tzitzisVelZ = 0;
 
-    // Damped harmonic spring solver (stiffness, damping, mass) for squash & suspenders
+    // Damped harmonic spring solver (stiffness, damping, mass) for volume-preserving squash-stretch
     this.squashSpring = new DampedHarmonicSpring({ stiffness: 220, damping: 14, mass: 1.0, initial: 0 });
-    this.suspenderSpringL = new DampedHarmonicSpring({ stiffness: 185, damping: 11.5, mass: 1.0, initial: 0.04 });
-    this.suspenderSpringR = new DampedHarmonicSpring({ stiffness: 185, damping: 11.5, mass: 1.0, initial: 0.04 });
-    this.suspenderBounceSpring = new DampedHarmonicSpring({ stiffness: 205, damping: 10.5, mass: 0.95, initial: 0 });
-    this.suspenderSwaySpring = new DampedHarmonicSpring({ stiffness: 135, damping: 9.5, mass: 1.15, initial: 0 });
 
     // Current interpolated pose
     this.currentPose = evaluateStatePose(this.state, 0, { showBat: this.showBat });
 
     // Optional manual expression override (null = animation-driven)
     this.expressionOverride = null;
+
+    // Playback & detail motion controls
+    this.timeScale = 1.0;
+    this.paused = false;
+    this.autoFidget = true;
+
+    // Organic idle micro-fidgets (wink, curious tilt, rhythm toe-tap)
+    this.fidgetTimer = 4.5;
+    this.fidgetType = null;
+    this.fidgetProgress = 0;
+
+    // Real-time audio lip-sync envelope
+    this.audioSync = { active: false, level: 0, vowelOpen: 0, energyPeak: 0 };
+
+    // World-space stage locomotion (for walk around / go to / return home)
+    this.worldPos = new THREE.Vector2(0, 0);
+    this.worldYaw = 0;
+    this.targetWorldPos = new THREE.Vector2(0, 0);
+    this.targetWorldYaw = 0;
+    this.laneBank = 0;
+    this._prevLoopIdx = 0;
+
+    // Animated hand-reach sunglasses gesture
+    this.eyewearGesture = null;
   }
 
   setState(nextState) {
     const resolved = resolveStateId(nextState);
     if (this.state === resolved) return;
+
+    // Normalize accumulated 360-spin / flip angles cleanly so transitions never unwind backward
+    const wrapAngle = (a) => {
+      let r = a % (Math.PI * 2);
+      if (r > Math.PI) r -= Math.PI * 2;
+      if (r < -Math.PI) r += Math.PI * 2;
+      return r;
+    };
+    this.currentPose.pelvisRot[0] = wrapAngle(this.currentPose.pelvisRot[0]);
+    this.currentPose.pelvisRot[1] = wrapAngle(this.currentPose.pelvisRot[1]);
+
     this.state = resolved;
     this.stateTime = 0;
-    // Subtle spring energy kick on state crossfade
+    this._prevLoopIdx = 0;
     this.squashSpring.impulse(0.32);
-    this.suspenderBounceSpring.impulse(-0.65);
+  }
+
+  setStageTransform(x = 0, z = 0, yaw = 0) {
+    const r = Math.hypot(x, z);
+    const maxR = 1.68;
+    const scale = r > maxR ? maxR / r : 1;
+    this.targetWorldPos.set(x * scale, z * scale);
+    this.targetWorldYaw = yaw;
+  }
+
+  resetStageTransform() {
+    this.targetWorldPos.set(0, 0);
+    this.targetWorldYaw = 0;
   }
 
   setPointer(nx, ny) {
@@ -830,27 +1143,68 @@ export class MiliAnimator {
     this.pokeImpulse = 1.0;
     this.blinkProgress = 0.01;
     this.squashSpring.impulse(-1.45);
-    this.snapSuspenders(0.95);
   }
 
-  snapSuspenders(amount = 0.9) {
-    const impulse = clamp(amount, 0.1, 1.8) * 5.2;
-    this.suspenderSpringL.impulse(impulse);
-    this.suspenderSpringR.impulse(impulse);
-    this.suspenderBounceSpring.impulse(-impulse * 0.45);
+  /**
+   * Animates Mili reaching up with his right hand to put sunglasses on, push them on top of his head, or take them off.
+   */
+  triggerEyewearGesture({ eyewear = null, targetPose = 'eyes' } = {}) {
+    const startEyewear = this.rig?.eyewearMode || 'none';
+    const startPose = this.rig?.eyewearPose || 'eyes';
+    const kind = eyewear && eyewear !== 'none' ? eyewear : (startEyewear !== 'none' ? startEyewear : 'shades');
+
+    // If switching glass style while already off -> on, make it active cleanly
+    if (targetPose !== 'none' && startEyewear === 'none') {
+      this.rig?.setEyewear(kind);
+      this.rig?.updateEyewearTransform(targetPose === 'head' ? 1 : 0, 0.25, 0.01);
+    } else if (targetPose !== 'none' && eyewear && eyewear !== startEyewear) {
+      this.rig?.setEyewear(kind);
+    }
+
+    this.eyewearGesture = {
+      kind,
+      startEyewear,
+      startPose,
+      targetPose, // 'eyes' | 'head' | 'none'
+      elapsed: 0,
+      duration: 0.92,
+    };
   }
 
   setExpressionOverride(presetOrNull) {
     this.expressionOverride = presetOrNull;
   }
 
+  setTimeScale(scale) {
+    this.timeScale = clamp(Number(scale) || 1, 0.25, 2.0);
+  }
+
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+  }
+
+  setAutoFidget(enabled) {
+    this.autoFidget = Boolean(enabled);
+  }
+
+  setAudioLipSync(level = 0, vowelOpen = 0, energyPeak = 0, active = true) {
+    this.audioSync.active = Boolean(active);
+    this.audioSync.level = clamp(level, 0, 1);
+    this.audioSync.vowelOpen = clamp(vowelOpen, 0, 1);
+    this.audioSync.energyPeak = clamp(energyPeak, 0, 1);
+  }
+
   update(rawDt) {
-    const dt = Math.min(Math.max(rawDt, 0), 0.05);
-    this.time += dt;
-    this.stateTime += dt;
+    const clampedRaw = Math.min(Math.max(rawDt, 0), 0.05);
+    const dt = this.paused ? 0.0001 : clampedRaw * this.timeScale;
+    if (!this.paused) {
+      this.time += dt;
+      this.stateTime += dt;
+    }
 
     // 1. Evaluate target pose for current state
-    const target = evaluateStatePose(this.state, this.stateTime, { showBat: this.showBat });
+    const hasActiveProp = this.showBat && this.rig.propMode !== 'none';
+    const target = evaluateStatePose(this.state, this.stateTime, { showBat: hasActiveProp });
 
     // 1b. Continuous layered idle breathing across all states
     const breathWave = Math.sin(this.time * 2.15);
@@ -860,6 +1214,49 @@ export class MiliAnimator {
     target.torsoRot[0] += breathWave * 0.014 * breathWeight;
     target.armL.shoulder[2] -= breathWave * 0.015 * breathWeight;
     target.armR.shoulder[2] += breathWave * 0.015 * breathWeight;
+
+    // 1c. Organic Idle / HeroBat Micro-Fidgets for living Pixar personality
+    if (this.autoFidget && !this.paused && (this.state === 'idle' || this.state === 'heroBat') && !this.audioSync.active) {
+      this.fidgetTimer -= dt;
+      if (this.fidgetTimer <= 0 && !this.fidgetType) {
+        const types = ['wink', 'tilt', 'toetap'];
+        this.fidgetType = types[Math.floor(Math.random() * types.length)];
+        this.fidgetProgress = 0;
+        this.fidgetTimer = 5.5 + Math.random() * 4.5;
+      }
+    } else if (!this.autoFidget) {
+      this.fidgetType = null;
+      this.fidgetProgress = 0;
+    }
+
+    if (this.fidgetType && !this.paused) {
+      const dur = this.fidgetType === 'toetap' ? 1.4 : 1.1;
+      this.fidgetProgress += dt / dur;
+      if (this.fidgetProgress >= 1) {
+        this.fidgetType = null;
+        this.fidgetProgress = 0;
+      } else {
+        const env = Math.sin(this.fidgetProgress * Math.PI);
+        if (this.fidgetType === 'wink') {
+          target.upperLidR = THREE.MathUtils.lerp(target.upperLidR, 0.04, env * 0.92);
+          target.lowerLidR = THREE.MathUtils.lerp(target.lowerLidR, 0.25, env * 0.92);
+          target.browPosY[1] -= env * 0.025;
+          target.browPosY[0] += env * 0.022;
+          target.torsoRot[2] -= env * 0.06;
+        } else if (this.fidgetType === 'tilt') {
+          target.torsoRot[2] += env * 0.09;
+          target.torsoRot[1] -= env * 0.08;
+          target.browPosY[0] += env * 0.028;
+          target.browPosY[1] += env * 0.028;
+          target.capOffsetRot[2] += env * 0.05;
+        } else if (this.fidgetType === 'toetap') {
+          const tap = Math.abs(Math.sin(this.fidgetProgress * Math.PI * 3));
+          target.legL.ankle[0] -= tap * 0.16 * env;
+          target.pelvisPos[1] += tap * 0.012 * env;
+          target.capOffsetRot[0] += tap * 0.025 * env;
+        }
+      }
+    }
 
     // 2. Smooth pointer & saccade eye tracking
     if (this.followCursor) {
@@ -894,23 +1291,25 @@ export class MiliAnimator {
 
     // 3. Natural randomized blinking (with occasional double-blinks)
     let blinkClose = 0;
-    this.blinkTimer -= dt;
-    if (this.blinkTimer <= 0 && this.blinkProgress === 0) {
-      this.blinkProgress = 0.001;
-      this.doubleBlinkQueued = Math.random() < 0.22;
-      this.blinkTimer = 2.2 + Math.random() * 3.8;
-    }
-    if (this.blinkProgress > 0) {
-      this.blinkProgress += dt * 7.5; // ~0.13s crisp blink
-      if (this.blinkProgress >= 1) {
-        if (this.doubleBlinkQueued) {
-          this.doubleBlinkQueued = false;
-          this.blinkProgress = 0.001;
+    if (!this.paused) {
+      this.blinkTimer -= dt;
+      if (this.blinkTimer <= 0 && this.blinkProgress === 0) {
+        this.blinkProgress = 0.001;
+        this.doubleBlinkQueued = Math.random() < 0.22;
+        this.blinkTimer = 2.2 + Math.random() * 3.8;
+      }
+      if (this.blinkProgress > 0) {
+        this.blinkProgress += dt * 7.5; // ~0.13s crisp blink
+        if (this.blinkProgress >= 1) {
+          if (this.doubleBlinkQueued) {
+            this.doubleBlinkQueued = false;
+            this.blinkProgress = 0.001;
+          } else {
+            this.blinkProgress = 0;
+          }
         } else {
-          this.blinkProgress = 0;
+          blinkClose = Math.sin(this.blinkProgress * Math.PI);
         }
-      } else {
-        blinkClose = Math.sin(this.blinkProgress * Math.PI);
       }
     }
 
@@ -925,36 +1324,162 @@ export class MiliAnimator {
     if (this.expressionOverride) {
       const ex = this.expressionOverride;
       if (ex === 'smile') {
-        target.morphs = [0.95, 0, 0.1, 0, 0];
+        target.morphs = [0.95, 0, 0.08, 0, 0];
         target.browPosY = [0.025, 0.025];
-        target.browRotZ = [0, 0];
-        target.teethScaleY = 0.9;
+        target.browRotZ = [-0.04, 0.04];
+        target.teethScaleY = 0.80;
+        target.lowerTeethScaleY = 0;
       } else if (ex === 'smirk') {
         target.morphs = [0.2, 0.95, 0, 0, 0];
-        target.browPosY = [0.06, -0.015];
-        target.browRotZ = [-0.22, 0.14];
-        target.teethScaleY = 0.6;
+        target.browPosY = [0.055, -0.015];
+        target.browRotZ = [-0.18, 0.12];
+        target.teethScaleY = 0.55;
+        target.lowerTeethScaleY = 0;
       } else if (ex === 'laugh') {
-        target.morphs = [0.3, 0, 1.0, 0, 0];
+        target.morphs = [0.35, 0, 0.95, 0, 0];
         target.upperLidL = -0.26;
         target.upperLidR = -0.26;
         target.lowerLidL = 0.22;
         target.lowerLidR = 0.22;
-        target.teethScaleY = 1.05;
-        target.tongueScale = 1.05;
+        target.teethScaleY = 0.92;
+        target.lowerTeethScaleY = 0;
+        target.tongueScale = 0.95;
       } else if (ex === 'shock') {
         target.morphs = [0, 0, 0.1, 0.95, 0];
-        target.upperLidL = -0.98;
-        target.upperLidR = -0.98;
-        target.browPosY = [0.075, 0.075];
+        target.upperLidL = -0.94;
+        target.upperLidR = -0.94;
+        target.browPosY = [0.068, 0.068];
         target.teethScaleY = 0.2;
+        target.lowerTeethScaleY = 0;
       } else if (ex === 'oops') {
-        target.morphs = [0, 0, 0, 0.35, 0.75];
+        target.morphs = [0, 0, 0, 0.35, 0.70];
         target.upperLidL = -0.28;
         target.upperLidR = -0.68;
         target.browPosY = [-0.01, 0.03];
-        target.browRotZ = [0.24, -0.18];
+        target.browRotZ = [0.20, -0.16];
+        target.lowerTeethScaleY = 0;
       }
+    }
+
+    // 4b. Real-time audio-reactive lip-sync, eyebrow emphasis, head nod & hand gestures
+    if (this.audioSync.active || this.audioSync.level > 0.02) {
+      const lv = this.audioSync.level;
+      const vw = this.audioSync.vowelOpen;
+      const pk = this.audioSync.energyPeak;
+
+      const openAmount = clamp(lv * (0.65 + vw * 0.55), 0, 1);
+      const ohWeight = clamp(lv * (1 - vw) * 0.85, 0, 0.75);
+      const smileWeight = clamp(0.75 - openAmount * 0.35, 0.25, 0.9);
+
+      target.morphs = [
+        smileWeight,
+        0,
+        openAmount * 0.95,
+        ohWeight,
+        0,
+      ];
+      target.teethScaleY = clamp(0.58 + openAmount * 0.38, 0.35, 0.96);
+      target.lowerTeethScaleY = 0;
+      target.tongueScale = clamp(0.35 + openAmount * 0.72, 0.2, 1.05);
+
+      // Expressive speech head nod, chest bounce & eyebrow emphasis
+      const talkCadence = Math.sin(this.time * 11.2);
+      target.torsoRot[0] += pk * 0.095 + talkCadence * lv * 0.03;
+      target.torsoRot[2] += Math.sin(this.time * 4.4) * lv * 0.045;
+      target.browPosY[0] += pk * 0.034;
+      target.browPosY[1] += pk * 0.034;
+      target.capOffsetRot[0] += pk * 0.045;
+
+      // Subtle conversational hand gesture when standing/talking
+      if (this.state === 'idle' || this.state === 'talk') {
+        const g1 = Math.sin(this.time * 6.4) * lv;
+        const g2 = Math.cos(this.time * 4.8) * lv;
+        target.armR.shoulder[0] -= 0.45 * lv + g1 * 0.16;
+        target.armR.shoulder[2] += 0.22 * lv;
+        target.armR.elbow[0] -= 0.55 * lv + g2 * 0.14;
+        target.armR.hand[0] += g1 * 0.22;
+        target.armR.indexCurl = THREE.MathUtils.lerp(target.armR.indexCurl, 0.35, lv * 0.7);
+        target.armR.otherCurl = THREE.MathUtils.lerp(target.armR.otherCurl, 0.45, lv * 0.7);
+      }
+    }
+
+    // 4c. Subtle Duchenne lower-eyelid eye-smile coupling when smiling/laughing big
+    const smileJoy = clamp((target.morphs[0] + target.morphs[2]) * 0.5, 0, 1);
+    target.lowerLidL -= smileJoy * 0.10;
+    target.lowerLidR -= smileJoy * 0.10;
+
+    // 4d. Animated Sunglasses / Eyewear Hand-Reach Gesture (put on, push onto head, or take off)
+    let eyewearHeadBlendOverride = null;
+    let eyewearLiftZ = 0;
+    let eyewearScale = 1;
+    if (this.eyewearGesture && !this.paused) {
+      const g = this.eyewearGesture;
+      g.elapsed += dt;
+      const u = clamp(g.elapsed / g.duration, 0, 1);
+      const smooth = (x) => x * x * (3 - 2 * x);
+      const handReach = u < 0.26 ? smooth(u / 0.26) : u < 0.72 ? 1 : 1 - smooth((u - 0.72) / 0.28);
+      const moveU = u < 0.26 ? 0 : u < 0.72 ? smooth((u - 0.26) / 0.46) : 1;
+
+      const startHead = g.startPose === 'head' ? 1 : 0;
+      const endHead = g.targetPose === 'head' ? 1 : 0;
+
+      if (g.targetPose === 'none') {
+        eyewearHeadBlendOverride = startHead;
+        eyewearLiftZ = moveU * 0.28;
+        eyewearScale = Math.max(0.001, 1 - moveU * 0.95);
+        if (u >= 0.74 && this.rig.eyewearMode !== 'none') {
+          this.rig.setEyewear('none');
+        }
+      } else if (g.startEyewear === 'none') {
+        eyewearHeadBlendOverride = endHead;
+        eyewearLiftZ = (1 - moveU) * 0.28;
+        eyewearScale = u < 0.24 ? 0.001 : 0.25 + 0.75 * moveU;
+        if (u >= 0.24 && this.rig.eyewearMode !== g.kind) {
+          this.rig.setEyewear(g.kind);
+        }
+      } else {
+        eyewearHeadBlendOverride = THREE.MathUtils.lerp(startHead, endHead, moveU);
+        eyewearLiftZ = Math.sin(moveU * Math.PI) * 0.14;
+      }
+
+      // Blend right hand up to temple/forehead to hold & move the shades
+      const bVal = eyewearHeadBlendOverride ?? 0;
+      const reachShoulder = [-0.88 - bVal * 0.24, 0.20, 0.90 + bVal * 0.16];
+      const reachElbow = [-1.42 + bVal * 0.14, -0.30, 0.42];
+      const reachHand = [0.14, -0.36, -0.18];
+      for (let i = 0; i < 3; i++) {
+        target.armR.shoulder[i] = THREE.MathUtils.lerp(target.armR.shoulder[i], reachShoulder[i], handReach);
+        target.armR.elbow[i] = THREE.MathUtils.lerp(target.armR.elbow[i], reachElbow[i], handReach);
+        target.armR.hand[i] = THREE.MathUtils.lerp(target.armR.hand[i], reachHand[i], handReach);
+      }
+      target.armR.thumbZ = THREE.MathUtils.lerp(target.armR.thumbZ, 0.68, handReach);
+      target.armR.indexCurl = THREE.MathUtils.lerp(target.armR.indexCurl, 0.85, handReach);
+      target.armR.otherCurl = THREE.MathUtils.lerp(target.armR.otherCurl, 1.15, handReach);
+
+      // Subtle cool head tilt & brow raise while adjusting sunglasses
+      target.torsoRot[0] -= handReach * (bVal > 0.5 ? 0.09 : -0.05);
+      target.browPosY[0] += handReach * 0.028;
+      target.browPosY[1] += handReach * 0.028;
+      target.morphs[1] = Math.max(target.morphs[1], handReach * 0.45);
+
+      if (u >= 1) {
+        if (g.targetPose !== 'none') {
+          this.rig.setEyewear(g.kind);
+          this.rig.setEyewearPose(g.targetPose);
+        } else {
+          this.rig.setEyewear('none');
+          this.rig.setEyewearPose('eyes');
+        }
+        this.eyewearGesture = null;
+        eyewearHeadBlendOverride = null;
+      }
+    }
+
+    // Apply optional runner lane banking roll
+    if (Math.abs(this.laneBank) > 0.001) {
+      target.torsoRot[2] += this.laneBank;
+      target.pelvisRot[2] += this.laneBank * 0.55;
+      this.laneBank = damp(this.laneBank, 0, 10, dt);
     }
 
     // 5. Interactive poke squash bounce + spring-coupled volume preservation
@@ -968,8 +1493,21 @@ export class MiliAnimator {
       target.torsoScale = volumePreservingScale(target.torsoScale[1] + springSq);
     }
 
-    // 6. Smoothly damp currentPose -> targetPose across every channel
+    // Keep looping 360-degree flip/spin targets monotonic across cycle wrap so damp() never snaps backward
     const c = this.currentPose;
+    const meta = ANIMATION_STATES.find((s) => s.id === this.state);
+    if (meta && (this.state === 'flip' || this.state === 'backflip' || this.state === 'spin')) {
+      const loopIdx = Math.floor(this.stateTime / meta.loopDuration);
+      if (loopIdx !== this._prevLoopIdx) {
+        const deltaCycles = loopIdx - this._prevLoopIdx;
+        this._prevLoopIdx = loopIdx;
+        if (this.state === 'flip') c.pelvisRot[0] -= deltaCycles * Math.PI * 2;
+        if (this.state === 'backflip') c.pelvisRot[0] += deltaCycles * Math.PI * 2;
+        if (this.state === 'spin') c.pelvisRot[1] -= deltaCycles * Math.PI * 2;
+      }
+    }
+
+    // 6. Smoothly damp currentPose -> targetPose across every channel
     const sp = 11.5;
 
     const dampArr = (a, b, lam = sp) => {
@@ -977,7 +1515,7 @@ export class MiliAnimator {
     };
 
     dampArr(c.pelvisPos, target.pelvisPos, sp);
-    dampArr(c.pelvisRot, target.pelvisRot, sp);
+    dampArr(c.pelvisRot, target.pelvisRot, this.state === 'flip' || this.state === 'backflip' || this.state === 'spin' ? 22 : sp);
     dampArr(c.torsoPos, target.torsoPos, sp);
     dampArr(c.torsoRot, target.torsoRot, sp);
     dampArr(c.torsoScale, target.torsoScale, sp);
@@ -993,6 +1531,7 @@ export class MiliAnimator {
     dampArr(c.browRotZ, target.browRotZ, 16);
     dampArr(c.morphs, target.morphs, 14);
     c.teethScaleY = damp(c.teethScaleY, target.teethScaleY, 16, dt);
+    c.lowerTeethScaleY = damp(c.lowerTeethScaleY ?? 0, target.lowerTeethScaleY ?? 0, 16, dt);
     c.tongueScale = damp(c.tongueScale, target.tongueScale, 16, dt);
 
     const dampArm = (ca, ta) => {
@@ -1000,6 +1539,7 @@ export class MiliAnimator {
       dampArr(ca.elbow, ta.elbow, sp);
       dampArr(ca.hand, ta.hand, sp);
       ca.thumbZ = damp(ca.thumbZ, ta.thumbZ, 16, dt);
+      ca.thumbMidZ = damp(ca.thumbMidZ ?? -0.15, ta.thumbMidZ ?? -0.15, 16, dt);
       ca.indexCurl = damp(ca.indexCurl, ta.indexCurl, 16, dt);
       ca.otherCurl = damp(ca.otherCurl, ta.otherCurl, 16, dt);
     };
@@ -1018,44 +1558,26 @@ export class MiliAnimator {
     dampArr(c.batPos, target.batPos, sp);
     dampArr(c.batRot, target.batRot, sp);
 
-    // 7. Secondary spring physics on cap, suspenders & tzitzis based on motion
+    // 7. Secondary spring physics on cap & tzitzis based on motion
     const curY = c.pelvisPos[1];
     const curX = c.pelvisPos[0];
     const safeDt = Math.max(dt, 0.004);
     const velY = (curY - this.prevTorsoY) / safeDt;
-    const accelY = clamp((velY - this.prevVelY) / safeDt, -25, 25);
     const velX = (curX - this.prevPelvisX) / safeDt;
     this.prevTorsoY = curY;
-    this.prevVelY = velY;
     this.prevPelvisX = curX;
 
     const springForce = -120 * this.capSpringY - 12 * this.capSpringVel - velY * 0.25;
     this.capSpringVel += springForce * dt;
     this.capSpringY = clamp(this.capSpringY + this.capSpringVel * dt, -0.04, 0.07);
 
-    // Damped harmonic spring solver for stretchy suspenders
-    const squashCompression = Math.max(0, 1 - c.torsoScale[1]);
-    const stretchTension = Math.max(0, c.torsoScale[1] - 1);
-    const baseBow =
-      0.035 +
-      breathWave * 0.022 +
-      squashCompression * 1.65 -
-      stretchTension * 0.45 +
-      clamp(-velY * 0.06 - accelY * 0.008, -0.08, 0.36) +
-      Math.max(0, c.torsoRot[0]) * 0.28;
-    const leanSplit = c.torsoRot[2] * 0.32;
-    const targetBowL = clamp(baseBow - leanSplit, -0.04, 0.72);
-    const targetBowR = clamp(baseBow + leanSplit, -0.04, 0.72);
-    const targetBounceY = clamp(-velY * 0.14 - accelY * 0.012, -0.45, 0.45);
-    const suspTargetSwayX = clamp(-velX * 0.28 - c.torsoRot[2] * 0.65, -0.55, 0.55);
-
-    const suspL = this.suspenderSpringL.step(dt, targetBowL);
-    const suspR = this.suspenderSpringR.step(dt, targetBowR);
-    const suspBounceY = this.suspenderBounceSpring.step(dt, targetBounceY);
-    const suspSwayX = this.suspenderSwaySpring.step(dt, suspTargetSwayX);
-
     // Tzitzis pendulum sway driven by stride, jumps & torso tilt
-    const strideDrive = this.state === 'run' ? Math.sin(this.stateTime * ((Math.PI * 2) / 0.72)) * 0.35 : 0;
+    const strideDrive =
+      this.state === 'run'
+        ? Math.sin(this.stateTime * ((Math.PI * 2) / 0.72)) * 0.35
+        : this.state === 'walk'
+          ? Math.sin(this.stateTime * ((Math.PI * 2) / 0.96)) * 0.18
+          : 0;
     const targetSwayZ = clamp(strideDrive - velX * 0.45 - c.torsoRot[2] * 0.8, -0.45, 0.45);
     const targetSwayX = clamp(-velY * 0.16 + c.torsoRot[0] * 0.5, -0.4, 0.4);
     const tzForceX = 65 * (targetSwayX - this.tzitzisSwayX) - 7.5 * this.tzitzisVelX;
@@ -1065,13 +1587,40 @@ export class MiliAnimator {
     this.tzitzisSwayX = clamp(this.tzitzisSwayX + this.tzitzisVelX * dt, -0.5, 0.5);
     this.tzitzisSwayZ = clamp(this.tzitzisSwayZ + this.tzitzisVelZ * dt, -0.5, 0.5);
 
-    // Apply pose + cap spring + stretchy suspenders + tzitzis sway to rig
+    // Smooth world-space stage locomotion & facing yaw
+    this.worldPos.x = damp(this.worldPos.x, this.targetWorldPos.x, 8, dt);
+    this.worldPos.y = damp(this.worldPos.y, this.targetWorldPos.y, 8, dt);
+    // Shortest-angle yaw damping
+    let yawDiff = (this.targetWorldYaw - this.worldYaw) % (Math.PI * 2);
+    if (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    if (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    this.worldYaw += yawDiff * (1 - Math.exp(-8 * dt));
+    this.rig.root.position.set(this.worldPos.x, 0, this.worldPos.y);
+    this.rig.root.rotation.y = this.worldYaw;
+
+    // Apply pose + cap spring + tzitzis sway to rig
     applyPoseToRig(this.rig, c);
     this.rig.capPivot.position.y += this.capSpringY;
     this.rig.capPivot.rotation.x -= this.capSpringY * 1.4;
 
-    if (this.rig.suspenders && this.rig.suspendersEnabled) {
-      this.rig.suspenders.update(suspL, suspR, suspBounceY, suspSwayX);
+    if (this.eyewearGesture && this.rig.eyewearMode !== 'none') {
+      const g = this.eyewearGesture;
+      const u = clamp(g.elapsed / g.duration, 0, 1);
+      const smooth = (x) => x * x * (3 - 2 * x);
+      const moveU = u < 0.26 ? 0 : u < 0.72 ? smooth((u - 0.26) / 0.46) : 1;
+      const startHead = g.startPose === 'head' ? 1 : 0;
+      const endHead = g.targetPose === 'head' ? 1 : 0;
+      if (g.targetPose === 'none') {
+        this.rig.updateEyewearTransform(startHead, moveU * 0.28, Math.max(0.001, 1 - moveU * 0.95));
+      } else if (g.startEyewear === 'none') {
+        this.rig.updateEyewearTransform(endHead, (1 - moveU) * 0.28, u < 0.24 ? 0.001 : 0.25 + 0.75 * moveU);
+      } else {
+        this.rig.updateEyewearTransform(
+          THREE.MathUtils.lerp(startHead, endHead, moveU),
+          Math.sin(moveU * Math.PI) * 0.14,
+          1
+        );
+      }
     }
 
     if (this.rig.tzitzisPivots) {
@@ -1081,6 +1630,21 @@ export class MiliAnimator {
       TzitzisFR.rotation.set(0.08 + this.tzitzisSwayX - strideDrive * 0.6, 0, -0.11 + this.tzitzisSwayZ - breeze);
       TzitzisBL.rotation.set(-0.07 + this.tzitzisSwayX - strideDrive * 0.5, 0, 0.11 + this.tzitzisSwayZ - breeze);
       TzitzisBR.rotation.set(-0.07 + this.tzitzisSwayX + strideDrive * 0.5, 0, -0.11 + this.tzitzisSwayZ + breeze);
+    }
+
+    // Continuous propeller beanie spin
+    if (this.rig.propellerRotor && this.rig.headwearMode === 'propellerBeanie' && !this.paused) {
+      const spinMult = this.state === 'run' || this.state === 'jump' || this.state === 'flip' ? 1.9 : 1.0;
+      this.rig.propellerRotor.rotation.y += dt * 11 * spinMult;
+    }
+
+    // Dynamic hero cape billow coupled to sprint, jump & torso motion
+    if (this.rig.capePivot && this.rig.neckwearMode === 'cape') {
+      const rush = this.state === 'run' ? 0.42 : this.state === 'walk' ? 0.22 : this.state === 'slide' ? 0.55 : 0.04;
+      const flutter = Math.sin(this.time * (this.state === 'run' ? 11.5 : 3.4)) * (0.06 + rush * 0.22);
+      const lift = Math.max(0, c.pelvisPos[1] - 0.84) * 0.35;
+      this.rig.capePivot.rotation.x = clamp(0.18 + rush + lift + flutter - c.torsoRot[0] * 0.5, 0.06, 0.98);
+      this.rig.capePivot.rotation.z = clamp(-c.torsoRot[2] * 0.7 + Math.sin(this.time * 2.6) * 0.04, -0.32, 0.32);
     }
   }
 }
