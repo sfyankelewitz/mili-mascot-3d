@@ -1454,7 +1454,7 @@ export class MiliRig {
     const headRotX = hasFrontBrim ? -0.62 : -0.64;
 
     const y = THREE.MathUtils.lerp(0.20, headY, b);
-    const z = THREE.MathUtils.lerp(0.695, headZ, b) + liftOutZ;
+    const z = THREE.MathUtils.lerp(0.728, headZ, b) + liftOutZ;
     const rx = THREE.MathUtils.lerp(0, headRotX, b);
 
     this.eyewearGroup.position.set(0, y, z);

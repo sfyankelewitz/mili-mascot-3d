@@ -22,7 +22,7 @@ export const HEADWEAR_OPTIONS = [
 
 export const EYEWEAR_OPTIONS = [
   { id: 'none', label: 'No Glasses' },
-  { id: 'shades', label: 'Cool Shades' },
+  { id: 'shades', label: 'Aviator Shades' },
   { id: 'round', label: 'Scholar Glasses' },
   { id: 'star', label: 'Star Shades' },
 ];
@@ -290,17 +290,31 @@ export function createExtraHeadwear({ capTwillMat, capTrimMat, gloveMat, redSeam
 export function createEyewearGroup(goldMat, navyDarkMat) {
   const group = new THREE.Group();
   group.name = 'EyewearGroup';
-  // EyeSockets sit at (±0.175, 0.195, 0.539), eyeball radius 0.15 => cornea front at z ~ 0.692
-  group.position.set(0, 0.20, 0.695);
+  // EyeSockets sit at (±0.175, 0.195, 0.539), upperLid extends to z ~ 0.701 => 0.728 gives clean clearance
+  group.position.set(0, 0.20, 0.728);
 
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x0b1328, roughness: 0.25, metalness: 0.2 });
-  const darkLensMat = new THREE.MeshPhysicalMaterial({
-    color: 0x060b16,
-    roughness: 0.08,
-    metalness: 0.15,
+  const aviatorGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xf4c44e,
+    roughness: 0.16,
+    metalness: 0.88,
+  });
+  const templeTipMat = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    roughness: 0.42,
+    metalness: 0.1,
+  });
+  const aviatorLensMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0b1628,
+    emissive: 0x04101d,
+    emissiveIntensity: 0.25,
+    roughness: 0.05,
+    metalness: 0.34,
     clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    reflectivity: 1.0,
     transparent: true,
     opacity: 0.86,
+    side: THREE.DoubleSide,
   });
   const clearLensMat = new THREE.MeshPhysicalMaterial({
     color: 0xdbeafe,
@@ -311,56 +325,171 @@ export function createEyewearGroup(goldMat, navyDarkMat) {
     opacity: 0.28,
   });
 
-  // 1. Cool Wayfarer Shades
+  // 1. Classic Teardrop Pilot Aviator Sunglasses
   const shades = new THREE.Group();
   shades.name = 'EyewearShades';
+
+  // Helper to trace seamless closed asymmetric teardrop lens in (lx, ly) where +lx is outward, -lx is toward nose
+  const makeAviatorShape = (sign) => {
+    const pts = [
+      new THREE.Vector3(-0.116 * sign, 0.088, 0),
+      new THREE.Vector3(-0.020 * sign, 0.102, 0),
+      new THREE.Vector3(0.095 * sign, 0.094, 0),
+      new THREE.Vector3(0.155 * sign, 0.056, 0),
+      new THREE.Vector3(0.164 * sign, -0.018, 0),
+      new THREE.Vector3(0.128 * sign, -0.106, 0),
+      new THREE.Vector3(0.055 * sign, -0.146, 0),
+      new THREE.Vector3(-0.032 * sign, -0.124, 0),
+      new THREE.Vector3(-0.104 * sign, -0.054, 0),
+      new THREE.Vector3(-0.128 * sign, 0.022, 0),
+    ];
+    if (sign < 0) pts.reverse();
+    const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal', 0.5);
+    const sampled3 = curve.getSpacedPoints(56);
+    const shape = new THREE.Shape(sampled3.map((p) => new THREE.Vector2(p.x, p.y)));
+    return { shape, sampled3 };
+  };
+
   [-1, 1].forEach((side) => {
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.020, 10, 28), frameMat);
-    rim.scale.set(1.12, 0.86, 1.0);
-    rim.position.set(side * 0.185, 0, -0.015);
-    rim.rotation.y = side * 0.16;
-    shades.add(rim);
+    const lensGroup = new THREE.Group();
+    const lgPos = new THREE.Vector3(side * 0.194, -0.014, -0.008);
+    const lgRotY = side * 0.18;
+    const lgRotX = 0.04;
+    lensGroup.position.copy(lgPos);
+    lensGroup.rotation.set(lgRotX, lgRotY, 0);
+    shades.add(lensGroup);
 
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.138, 24), darkLensMat);
-    lens.scale.set(1.10, 0.84, 1.0);
-    lens.position.set(side * 0.185, 0, -0.014);
-    lens.rotation.y = side * 0.16;
-    shades.add(lens);
+    const { shape, sampled3 } = makeAviatorShape(side);
 
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.020, 0.022, 0.42), frameMat);
-    arm.position.set(side * 0.355, 0.02, -0.22);
-    arm.rotation.y = side * 0.22;
-    shades.add(arm);
+    // Subtle domed aviator lens glass
+    const lensGeom = new THREE.ShapeGeometry(shape, 24);
+    const lPos = lensGeom.attributes.position;
+    for (let i = 0; i < lPos.count; i++) {
+      const lx = lPos.getX(i);
+      const ly = lPos.getY(i);
+      const r2 = Math.min(1, (lx * lx + ly * ly) / 0.028);
+      lPos.setZ(i, 0.016 * (1 - r2));
+    }
+    lensGeom.computeVertexNormals();
+    const lens = new THREE.Mesh(lensGeom, aviatorLensMat);
+    lensGroup.add(lens);
+
+    // Thin precision metallic gold wire rim following exact teardrop contour
+    const rimPts3 = sampled3.map((p) => {
+      const r2 = Math.min(1, (p.x * p.x + p.y * p.y) / 0.028);
+      return new THREE.Vector3(p.x, p.y, 0.016 * (1 - r2));
+    });
+    const rimCurve = new THREE.CatmullRomCurve3(rimPts3, true);
+    const rimMesh = new THREE.Mesh(new THREE.TubeGeometry(rimCurve, 64, 0.0095, 10, true), aviatorGoldMat);
+    rimMesh.castShadow = true;
+    lensGroup.add(rimMesh);
+
+    // Sleek hinge lug at outer top corner
+    const lugLocal = new THREE.Vector3(side * 0.160, 0.056, -0.002);
+    const lug = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.018, 0.024), aviatorGoldMat);
+    lug.position.copy(lugLocal);
+    lensGroup.add(lug);
+
+    // Compute exact hinge start in EyewearGroup space so temple arm connects with zero gap
+    const hingeInGroup = lugLocal
+      .clone()
+      .applyEuler(new THREE.Euler(lgRotX, lgRotY, 0))
+      .add(lgPos);
+
+    // Nose pad arm & soft translucent pad
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), clearLensMat);
+    pad.scale.set(0.65, 1.3, 0.55);
+    pad.position.set(-side * 0.120, -0.018, -0.014);
+    lensGroup.add(pad);
+
+    // Temple arm starting directly at hingeInGroup and sweeping smoothly around Mili's head
+    const armWorldPts = [hingeInGroup];
+    for (let s = 1; s <= 10; s++) {
+      const t = s / 10;
+      const wz = THREE.MathUtils.lerp(0.728 + hingeInGroup.z, 0.10, t);
+      const wy = THREE.MathUtils.lerp(0.20 + hingeInGroup.y, 0.255, t) - (t > 0.72 ? (t - 0.72) * 0.18 : 0);
+      const ny = wy / 0.88;
+      const nz = wz / 0.63;
+      const radX = 0.88 * Math.sqrt(Math.max(0.08, 1 - ny * ny - nz * nz));
+      const wx = side * Math.max(Math.abs(hingeInGroup.x), radX + 0.028);
+      armWorldPts.push(new THREE.Vector3(wx, wy - 0.20, wz - 0.728));
+    }
+    const armCurve = new THREE.CatmullRomCurve3(armWorldPts);
+    const armMetal = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 24, 0.0085, 8, false), aviatorGoldMat);
+    armMetal.castShadow = true;
+    shades.add(armMetal);
+
+    // Sleek dark temple tip ear sock
+    const tipCurve = new THREE.CatmullRomCurve3(armWorldPts.slice(6));
+    const tipMesh = new THREE.Mesh(new THREE.TubeGeometry(tipCurve, 10, 0.012, 8, false), templeTipMat);
+    shades.add(tipMesh);
   });
-  const sBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.10, 10), goldMat);
-  sBridge.rotation.z = Math.PI * 0.5;
-  sBridge.position.set(0, 0.03, 0.01);
-  shades.add(sBridge);
+
+  // Signature Aviator Double Bridge: curved top sweat bar + lower nose bridge
+  const browBarCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.185, 0.088, -0.012),
+    new THREE.Vector3(-0.08, 0.096, 0.014),
+    new THREE.Vector3(0, 0.098, 0.020),
+    new THREE.Vector3(0.08, 0.096, 0.014),
+    new THREE.Vector3(0.185, 0.088, -0.012),
+  ]);
+  const browBar = new THREE.Mesh(new THREE.TubeGeometry(browBarCurve, 24, 0.0095, 10, false), aviatorGoldMat);
+  shades.add(browBar);
+
+  const noseBridgeCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.070, 0.020, 0.012),
+    new THREE.Vector3(0, 0.036, 0.026),
+    new THREE.Vector3(0.070, 0.020, 0.012),
+  ]);
+  const noseBridge = new THREE.Mesh(new THREE.TubeGeometry(noseBridgeCurve, 16, 0.0085, 8, false), aviatorGoldMat);
+  shades.add(noseBridge);
+
   shades.visible = false;
   group.add(shades);
+
+  // Helper for curved temple arms hugging Mili's spherical head (rx=0.88, rz=0.63)
+  const addCurvedTemples = (targetGroup, startX, startY, startZ, endZ, mat, tipMat = null) => {
+    [-1, 1].forEach((side) => {
+      const hingePt = new THREE.Vector3(side * startX, startY, startZ);
+      const pts = [hingePt];
+      for (let s = 1; s <= 10; s++) {
+        const t = s / 10;
+        const wz = THREE.MathUtils.lerp(0.728 + hingePt.z, endZ, t);
+        const wy = THREE.MathUtils.lerp(0.20 + hingePt.y, 0.255, t) - (t > 0.72 ? (t - 0.72) * 0.18 : 0);
+        const ny = wy / 0.88;
+        const nz = wz / 0.63;
+        const radX = 0.88 * Math.sqrt(Math.max(0.08, 1 - ny * ny - nz * nz));
+        const wx = side * Math.max(Math.abs(hingePt.x), radX + 0.028);
+        pts.push(new THREE.Vector3(wx, wy - 0.20, wz - 0.728));
+      }
+      const armCurve = new THREE.CatmullRomCurve3(pts);
+      const armMesh = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 22, 0.009, 8, false), mat);
+      armMesh.castShadow = true;
+      targetGroup.add(armMesh);
+      if (tipMat) {
+        const tipCurve = new THREE.CatmullRomCurve3(pts.slice(6));
+        targetGroup.add(new THREE.Mesh(new THREE.TubeGeometry(tipCurve, 10, 0.012, 8, false), tipMat));
+      }
+    });
+  };
 
   // 2. Scholar Round Glasses
   const round = new THREE.Group();
   round.name = 'EyewearRound';
   [-1, 1].forEach((side) => {
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.016, 10, 32), navyDarkMat);
-    rim.position.set(side * 0.185, 0, -0.012);
-    rim.rotation.y = side * 0.14;
+    rim.position.set(side * 0.188, 0, -0.010);
+    rim.rotation.y = side * 0.16;
     round.add(rim);
 
     const lens = new THREE.Mesh(new THREE.CircleGeometry(0.148, 28), clearLensMat);
-    lens.position.set(side * 0.185, 0, -0.012);
-    lens.rotation.y = side * 0.14;
+    lens.position.set(side * 0.188, 0, -0.010);
+    lens.rotation.y = side * 0.16;
     round.add(lens);
-
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.42, 8), navyDarkMat);
-    arm.rotation.x = Math.PI * 0.5;
-    arm.rotation.z = side * 0.18;
-    arm.position.set(side * 0.345, 0.01, -0.22);
-    round.add(arm);
   });
+  addCurvedTemples(round, 0.340, 0.010, -0.032, 0.10, navyDarkMat);
   const rBridge = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.011, 8, 16, Math.PI), navyDarkMat);
-  rBridge.position.set(0, 0.015, 0.005);
+  rBridge.position.set(0, 0.015, 0.008);
   round.add(rBridge);
   round.visible = false;
   group.add(round);
@@ -380,14 +509,15 @@ export function createEyewearGroup(goldMat, navyDarkMat) {
   starShape.closePath();
   const starGeom = new THREE.ExtrudeGeometry(starShape, { depth: 0.016, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006 });
   [-1, 1].forEach((side) => {
-    const sMesh = new THREE.Mesh(starGeom, goldMat);
-    sMesh.position.set(side * 0.188, 0, -0.015);
-    sMesh.rotation.y = side * 0.16;
+    const sMesh = new THREE.Mesh(starGeom, aviatorGoldMat);
+    sMesh.position.set(side * 0.192, 0, -0.012);
+    sMesh.rotation.y = side * 0.18;
     star.add(sMesh);
   });
-  const stBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 10), goldMat);
+  addCurvedTemples(star, 0.342, 0.030, -0.030, 0.10, aviatorGoldMat, templeTipMat);
+  const stBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.12, 10), aviatorGoldMat);
   stBridge.rotation.z = Math.PI * 0.5;
-  stBridge.position.set(0, 0.02, 0.005);
+  stBridge.position.set(0, 0.02, 0.010);
   star.add(stBridge);
   star.visible = false;
   group.add(star);

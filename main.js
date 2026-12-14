@@ -7,7 +7,7 @@ import { MiliRig } from './MiliCharacter.js';
 import { ANIMATION_STATES, MiliAnimator, resolveStateId } from './MiliAnimator.js';
 import { bakeMiliAnimationClips } from './bakeClips.js';
 import { MiliVoiceEngine } from './MiliVoice.js';
-import { ConfettiBurstSystem, MiliSoundFX } from './MiliEffects.js';
+import { ConfettiBurstSystem, DustPuffSystem, MiliSoundFX } from './MiliEffects.js';
 import { MiliDirector } from './MiliDirector.js';
 import {
   HEADWEAR_OPTIONS,
@@ -189,12 +189,23 @@ shadowOnlyFloor.receiveShadow = true;
 shadowOnlyFloor.visible = false;
 scene.add(shadowOnlyFloor);
 
-// Build Mili 3D Rig, Animator, Confetti & Procedural Sound FX
+// Build Mili 3D Rig, Animator, Confetti, Dust Puffs & Procedural Sound FX
 const rig = new MiliRig();
 scene.add(rig.root);
 const animator = new MiliAnimator(rig);
 const confetti = new ConfettiBurstSystem(scene, 140);
+const dust = new DustPuffSystem(scene, 32);
 const soundFX = new MiliSoundFX();
+
+animator.onImpact = (kind, x, z, strength = 1) => {
+  if (kind === 'land') {
+    dust.emit([x, 0.04, z], 8, 1.15 * strength);
+  } else if (kind === 'slide') {
+    dust.emit([x, 0.04, z], 6, 1.0);
+  } else if (kind === 'footstep') {
+    dust.emit([x, 0.03, z], strength > 0.7 ? 3 : 2, 0.55 * strength);
+  }
+};
 
 // Resize handler
 function handleResize() {
@@ -1340,7 +1351,11 @@ function updateGameTestbed(dt) {
     if (platY > 0 || platVy > 0) {
       platVy -= 14.5 * dt;
       platY = Math.max(0, platY + platVy * dt);
-      if (platY === 0) platVy = 0;
+      if (platY === 0) {
+        platVy = 0;
+        dust.emit([platX, 0.04, 0], 7, 1.1);
+        animator.squashSpring.impulse(-0.65);
+      }
     }
     animator.setStageTransform(platX, 0, platFacing);
 
@@ -1574,6 +1589,7 @@ function animate() {
     rig.root.position.y = platY;
   }
   confetti.update(dt);
+  dust.update(dt);
 
   // Dynamic ground contact shadow follows Mili across the stage!
   contactShadow.position.x = rig.root.position.x;

@@ -233,15 +233,17 @@ export function evaluateStatePose(state, t, options = {}) {
     p.torsoScale = volumePreservingScale(1 + hop * 0.05);
     p.capOffsetRot = [-0.08 + hop * 0.08, 0, 0];
 
+    const footRollL = clamp(stride * 0.34, -0.28, 0.28);
+    const footRollR = clamp(-stride * 0.34, -0.28, 0.28);
     p.legL = {
       hip: [-stride * 0.82 - 0.15, 0, -0.04],
       kneeX: 0.25 + liftL * 0.95 + (stride < 0 ? 0.35 : 0),
-      ankle: [stride * 0.32 - liftL * 0.25, 0, 0],
+      ankle: [stride * 0.28 - liftL * 0.26 - footRollL * 0.35, 0, 0],
     };
     p.legR = {
       hip: [stride * 0.82 - 0.15, 0, 0.04],
       kneeX: 0.25 + liftR * 0.95 + (stride > 0 ? 0.35 : 0),
-      ankle: [-stride * 0.32 - liftR * 0.25, 0, 0],
+      ankle: [-stride * 0.28 - liftR * 0.26 - footRollR * 0.35, 0, 0],
     };
 
     p.armL = {
@@ -733,15 +735,17 @@ export function evaluateStatePose(state, t, options = {}) {
     p.torsoScale = volumePreservingScale(1 + bob * 0.025);
     p.capOffsetRot = [-0.03 + bob * 0.04, 0, 0];
 
+    const walkStrikeL = clamp(stride * 0.24, -0.22, 0.22);
+    const walkStrikeR = clamp(-stride * 0.24, -0.22, 0.22);
     p.legL = {
       hip: [-stride * 0.46 - 0.08, 0.06, -0.04],
       kneeX: 0.14 + liftL * 0.58 + (stride < 0 ? 0.16 : 0),
-      ankle: [stride * 0.22 - liftL * 0.16, 0, 0],
+      ankle: [stride * 0.18 - liftL * 0.18 - walkStrikeL * 0.45, 0, 0],
     };
     p.legR = {
       hip: [stride * 0.46 - 0.08, -0.06, 0.04],
       kneeX: 0.14 + liftR * 0.58 + (stride > 0 ? 0.16 : 0),
-      ankle: [-stride * 0.22 - liftR * 0.16, 0, 0],
+      ankle: [-stride * 0.18 - liftR * 0.18 - walkStrikeR * 0.45, 0, 0],
     };
 
     p.armL = {
@@ -938,6 +942,29 @@ export function evaluateStatePose(state, t, options = {}) {
 }
 
 /**
+ * Analytical sagittal/roll foot sole height estimator for ground-contact clamping.
+ * Returns the lowest heel/toe Y position relative to y = 0 floor.
+ */
+function computeMinSoleY(pose) {
+  const pelvisY = pose.pelvisPos[1];
+  const pRx = pose.pelvisRot[0];
+  const pRz = pose.pelvisRot[2];
+  const legBottom = (leg) => {
+    const thighA = pRx + leg.hip[0];
+    const shinA = thighA + leg.kneeX;
+    const footA = shinA + leg.ankle[0];
+    const rollAngle = pRz + leg.hip[2] + leg.ankle[2];
+    const rollCos = Math.cos((pRz + leg.hip[2]) * 0.6);
+    const ankleY = pelvisY - (0.29 * Math.cos(thighA) + 0.27 * Math.cos(shinA)) * rollCos;
+    const baseY = ankleY - 0.282 * Math.cos(footA) - Math.abs(Math.sin(rollAngle)) * 0.14;
+    const heelY = baseY + 0.185 * Math.sin(footA);
+    const toeY = baseY - 0.365 * Math.sin(footA);
+    return Math.min(heelY, toeY);
+  };
+  return Math.min(legBottom(pose.legL), legBottom(pose.legR));
+}
+
+/**
  * Applies a pose object directly onto MiliRig transforms (used by both live updater and GLB baker).
  */
 export function applyPoseToRig(rig, pose) {
@@ -1090,13 +1117,18 @@ export class MiliAnimator {
     // Real-time audio lip-sync envelope
     this.audioSync = { active: false, level: 0, vowelOpen: 0, energyPeak: 0 };
 
-    // World-space stage locomotion (for walk around / go to / return home)
+    // World-space stage locomotion & momentum inertia state
     this.worldPos = new THREE.Vector2(0, 0);
     this.worldYaw = 0;
     this.targetWorldPos = new THREE.Vector2(0, 0);
     this.targetWorldYaw = 0;
     this.laneBank = 0;
     this._prevLoopIdx = 0;
+    this._prevCycleU = 0;
+    this._prevStrideSign = 0;
+    this._leanSpringPitch = new DampedHarmonicSpring({ stiffness: 95, damping: 13, mass: 1.0, initial: 0 });
+    this._leanSpringRoll = new DampedHarmonicSpring({ stiffness: 95, damping: 13, mass: 1.0, initial: 0 });
+    this.onImpact = null; // optional callback (kind: 'footstep'|'land'|'slide', x, z)
 
     // Animated hand-reach sunglasses gesture
     this.eyewearGesture = null;
@@ -1119,7 +1151,13 @@ export class MiliAnimator {
     this.state = resolved;
     this.stateTime = 0;
     this._prevLoopIdx = 0;
+    this._prevCycleU = 0;
+    this._prevStrideSign = 0;
     this.squashSpring.impulse(0.32);
+
+    if (resolved === 'slide') {
+      this.onImpact?.('slide', this.worldPos.x, this.worldPos.y);
+    }
   }
 
   setStageTransform(x = 0, z = 0, yaw = 0) {
@@ -1278,8 +1316,14 @@ export class MiliAnimator {
     this.saccadeCurrent.x = damp(this.saccadeCurrent.x, this.saccadeTarget.x, 18, dt);
     this.saccadeCurrent.y = damp(this.saccadeCurrent.y, this.saccadeTarget.y, 18, dt);
 
-    // Blend cursor look into eyes & subtle head/body tilt toward pointer coordinates
-    const lookYaw = this.smoothPointer.x * 0.24 + this.saccadeCurrent.x;
+    // Shortest-angle yaw difference for eyes-lead-turn anticipation & turn blinks
+    let yawDiffTarget = (this.targetWorldYaw - this.worldYaw) % (Math.PI * 2);
+    if (yawDiffTarget > Math.PI) yawDiffTarget -= Math.PI * 2;
+    if (yawDiffTarget < -Math.PI) yawDiffTarget += Math.PI * 2;
+    const gazeLeadYaw = clamp(yawDiffTarget * 0.42, -0.26, 0.26);
+
+    // Blend cursor look + turn-gaze anticipation into eyes & head/body tilt
+    const lookYaw = this.smoothPointer.x * 0.24 + this.saccadeCurrent.x + gazeLeadYaw;
     const lookPitch = this.smoothPointer.y * 0.16 + this.saccadeCurrent.y;
     target.eyeGaze[0] += lookYaw;
     target.eyeGaze[1] += lookPitch;
@@ -1287,6 +1331,12 @@ export class MiliAnimator {
       target.torsoRot[1] += this.smoothPointer.x * 0.17;
       target.torsoRot[0] -= this.smoothPointer.y * 0.10;
       target.torsoRot[2] -= this.smoothPointer.x * 0.055;
+    }
+    target.torsoRot[1] += clamp(yawDiffTarget * 0.18, -0.22, 0.22);
+
+    // Trigger natural anticipation blink on quick direction snaps
+    if (!this.paused && Math.abs(yawDiffTarget) > 0.72 && this.blinkProgress === 0) {
+      this.blinkProgress = 0.001;
     }
 
     // 3. Natural randomized blinking (with occasional double-blinks)
@@ -1587,16 +1637,77 @@ export class MiliAnimator {
     this.tzitzisSwayX = clamp(this.tzitzisSwayX + this.tzitzisVelX * dt, -0.5, 0.5);
     this.tzitzisSwayZ = clamp(this.tzitzisSwayZ + this.tzitzisVelZ * dt, -0.5, 0.5);
 
-    // Smooth world-space stage locomotion & facing yaw
+    // Smooth world-space stage locomotion & facing yaw + local velocity inertia springs
+    const prevWorldX = this.worldPos.x;
+    const prevWorldZ = this.worldPos.y;
     this.worldPos.x = damp(this.worldPos.x, this.targetWorldPos.x, 8, dt);
     this.worldPos.y = damp(this.worldPos.y, this.targetWorldPos.y, 8, dt);
-    // Shortest-angle yaw damping
+
     let yawDiff = (this.targetWorldYaw - this.worldYaw) % (Math.PI * 2);
     if (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
     if (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-    this.worldYaw += yawDiff * (1 - Math.exp(-8 * dt));
+    const yawStep = yawDiff * (1 - Math.exp(-8 * dt));
+    this.worldYaw += yawStep;
     this.rig.root.position.set(this.worldPos.x, 0, this.worldPos.y);
     this.rig.root.rotation.y = this.worldYaw;
+
+    // Project horizontal velocity into Mili's local space for realistic lean-into-motion & braking follow-through
+    const wvx = (this.worldPos.x - prevWorldX) / safeDt;
+    const wvz = (this.worldPos.y - prevWorldZ) / safeDt;
+    const cosY = Math.cos(this.worldYaw);
+    const sinY = Math.sin(this.worldYaw);
+    const localFwdVel = wvx * sinY + wvz * cosY;
+    const localSideVel = wvx * cosY - wvz * sinY;
+    const yawRate = yawStep / safeDt;
+
+    const targetLeanPitch = clamp(localFwdVel * 0.042, -0.22, 0.22);
+    const targetLeanRoll = clamp(-localSideVel * 0.055 - yawRate * 0.032, -0.24, 0.24);
+    const leanPitch = this._leanSpringPitch.step(dt, targetLeanPitch);
+    const leanRoll = this._leanSpringRoll.step(dt, targetLeanRoll);
+    c.torsoRot[0] += leanPitch;
+    c.torsoRot[2] += leanRoll;
+    c.capOffsetRot[0] -= leanPitch * 0.45;
+    c.capOffsetRot[2] -= leanRoll * 0.55;
+
+    // Ground-contact anti-sink solver (prevents sneakers ever clipping below stage floor y = 0)
+    if (Math.cos(c.pelvisRot[0]) > 0.72) {
+      const minSoleY = computeMinSoleY(c);
+      if (minSoleY < 0) {
+        c.pelvisPos[1] += -minSoleY;
+      } else if (
+        minSoleY > 0.006 &&
+        (this.state === 'idle' ||
+          this.state === 'heroBat' ||
+          this.state === 'wave' ||
+          this.state === 'talk' ||
+          this.state === 'laugh' ||
+          this.state === 'skeptical' ||
+          this.state === 'oops' ||
+          this.state === 'swing')
+      ) {
+        c.pelvisPos[1] -= minSoleY * (1 - Math.exp(-16 * dt));
+      }
+    }
+
+    // Impact & Footstep event detection (for DustPuffSystem & subtle landing blinks)
+    if (!this.paused && meta) {
+      const cycleU = (this.stateTime % meta.loopDuration) / meta.loopDuration;
+      if (this.state === 'run' || this.state === 'walk') {
+        const strideSign = Math.cos(cycleU * Math.PI * 2) >= 0 ? 1 : -1;
+        if (this._prevStrideSign !== 0 && strideSign !== this._prevStrideSign) {
+          this.onImpact?.('footstep', this.worldPos.x, this.worldPos.y, this.state === 'run' ? 1.0 : 0.45);
+        }
+        this._prevStrideSign = strideSign;
+      } else if (
+        (this.state === 'jump' && this._prevCycleU < 0.74 && cycleU >= 0.74) ||
+        ((this.state === 'flip' || this.state === 'backflip') && this._prevCycleU < 0.78 && cycleU >= 0.78) ||
+        (this.state === 'spin' && this._prevCycleU < 0.86 && cycleU >= 0.86)
+      ) {
+        this.onImpact?.('land', this.worldPos.x, this.worldPos.y, 1.15);
+        if (this.blinkProgress === 0) this.blinkProgress = 0.001;
+      }
+      this._prevCycleU = cycleU;
+    }
 
     // Apply pose + cap spring + tzitzis sway to rig
     applyPoseToRig(this.rig, c);

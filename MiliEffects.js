@@ -131,6 +131,100 @@ export class ConfettiBurstSystem {
 }
 
 /**
+ * Lightweight InstancedMesh ground dust puffs for realistic footsteps, jump landings & slides.
+ */
+export class DustPuffSystem {
+  constructor(scene, maxCount = 32) {
+    this.maxCount = maxCount;
+    const geom = new THREE.SphereGeometry(0.095, 10, 8);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.92,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    });
+
+    this.mesh = new THREE.InstancedMesh(geom, mat, maxCount);
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = false;
+
+    this.puffs = [];
+    for (let i = 0; i < maxCount; i++) {
+      this.puffs.push({
+        active: false,
+        life: 0,
+        maxLife: 0.45,
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        baseScale: 0.6,
+      });
+      _dummy.position.set(0, -10, 0);
+      _dummy.scale.setScalar(0);
+      _dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, _dummy.matrix);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+    scene.add(this.mesh);
+  }
+
+  emit(origin = [0, 0.05, 0], count = 6, spread = 1.0) {
+    let spawned = 0;
+    for (let i = 0; i < this.maxCount && spawned < count; i++) {
+      const p = this.puffs[i];
+      if (!p.active || p.life > p.maxLife * 0.75) {
+        p.active = true;
+        p.life = 0;
+        p.maxLife = 0.36 + Math.random() * 0.22;
+        p.pos.set(
+          origin[0] + (Math.random() - 0.5) * 0.24 * spread,
+          origin[1] + 0.03,
+          origin[2] + (Math.random() - 0.5) * 0.24 * spread
+        );
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (0.45 + Math.random() * 0.85) * spread;
+        p.vel.set(Math.cos(ang) * spd, 0.35 + Math.random() * 0.55, Math.sin(ang) * spd);
+        p.baseScale = (0.55 + Math.random() * 0.55) * (0.75 + spread * 0.25);
+        spawned++;
+      }
+    }
+  }
+
+  update(rawDt) {
+    const dt = Math.min(Math.max(rawDt, 0), 0.05);
+    let dirty = false;
+    for (let i = 0; i < this.maxCount; i++) {
+      const p = this.puffs[i];
+      if (!p.active) continue;
+      dirty = true;
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        p.active = false;
+        _dummy.position.set(0, -10, 0);
+        _dummy.scale.setScalar(0);
+        _dummy.updateMatrix();
+        this.mesh.setMatrixAt(i, _dummy.matrix);
+        continue;
+      }
+      const u = p.life / p.maxLife;
+      p.vel.multiplyScalar(Math.exp(-dt * 4.5));
+      p.pos.addScaledVector(p.vel, dt);
+      const scale = p.baseScale * (0.65 + u * 0.95) * (1 - u * u);
+      _dummy.position.copy(p.pos);
+      _dummy.rotation.set(0, 0, 0);
+      _dummy.scale.set(scale * 1.2, scale * 0.72, scale * 1.2);
+      _dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, _dummy.matrix);
+    }
+    if (dirty) {
+      this.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+
+/**
  * Procedural Web Audio sound effects synthesizer for Milim Games actions & celebrations.
  */
 export class MiliSoundFX {
