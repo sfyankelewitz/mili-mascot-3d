@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { MiliRig } from './mili/MiliCharacter.js';
-import { ANIMATION_STATES, MiliAnimator } from './mili/MiliAnimator.js';
-import { bakeMiliAnimationClips } from './mili/bakeClips.js';
+import { MiliRig } from './MiliCharacter.js';
+import { ANIMATION_STATES, MiliAnimator } from './MiliAnimator.js';
+import { bakeMiliAnimationClips } from './bakeClips.js';
 
 const canvas = document.getElementById('mili-canvas');
 const renderer = new THREE.WebGLRenderer({
